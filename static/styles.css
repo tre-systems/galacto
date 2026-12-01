@@ -70,6 +70,8 @@ body {
   margin: 15px 0;
 }
 
+#gpu-restart a { color: #fff; }
+
 .error li {
   margin: 5px 0;
 }

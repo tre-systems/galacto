@@ -10,6 +10,7 @@ const CACHE_NAME = `galacto-${BUILD_HASH}`;
 const REQUIRED_PRECACHE_URLS = [
   '/',
   `/app.js?v=${BUILD_HASH}`,
+  `/render-loop.js?v=${BUILD_HASH}`,
   `/pwa-update.js?v=${BUILD_HASH}`,
   `/galacto.js?v=${BUILD_HASH}`,
   `/galacto_bg.wasm?v=${BUILD_HASH}`,

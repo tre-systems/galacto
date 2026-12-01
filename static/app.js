@@ -202,6 +202,22 @@ async function init() {
   try {
     await checkWebGPUSupport();
     const mod = await import(`./galacto.js${assetVersionSuffix}`);
+    const { standaloneRenderLoop } = await import(`./render-loop.js${assetVersionSuffix}`);
+    const loop = standaloneRenderLoop({
+      frame: (time) => mod.animation_frame(time),
+      request: (tick) => requestAnimationFrame(tick),
+      halt: () => {
+        const prompt = document.getElementById("gpu-restart");
+        prompt.hidden = false;
+        document.getElementById("controls").inert = true;
+        document.getElementById("gpu-canvas").inert = true;
+        prompt.querySelector("a").focus();
+        mod.halt_rendering();
+      },
+      report: (error) => window.reportError(error),
+    });
+    window.addEventListener("galacto-render-ready", loop.start, { once: true });
+    window.addEventListener("galacto-device-lost", loop.deviceLost, { once: true });
     // Load the wasm with the same per-deploy ?v= as the glue JS. Without
     // this the wasm URL is unversioned, so a service worker can serve a
     // stale cached wasm against fresh glue after a deploy (a version
@@ -446,6 +462,7 @@ function setupRotationCurve(mod) {
 
   let rafId = null;
   const tick = () => {
+    if (!document.getElementById("gpu-restart").hidden) return;
     const myr = mod.elapsed_myr();
     timeEl.textContent =
       myr < 1000 ? Math.round(myr) + " Myr" : (myr / 1000).toFixed(2) + " Gyr";

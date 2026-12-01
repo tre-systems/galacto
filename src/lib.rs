@@ -848,9 +848,15 @@ thread_local! {
     // Shared between the rAF loop and the resize handler. A thread-local is the
     // safe single-threaded-WASM stand-in for a mutable global (no `unsafe`).
     static APP_STATE: RefCell<Option<Rc<RefCell<AppState>>>> = const { RefCell::new(None) };
+    #[cfg(not(feature = "performance-host"))]
+    static RENDER_HALTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 fn app_state_handle() -> Option<Rc<RefCell<AppState>>> {
+    #[cfg(not(feature = "performance-host"))]
+    if RENDER_HALTED.get() {
+        return None;
+    }
     APP_STATE.with(|cell| cell.borrow().clone())
 }
 
@@ -1299,6 +1305,19 @@ async fn run() -> Result<(), JsValue> {
     canvas.set_height(height);
 
     let app_state = AppState::new(canvas.clone()).await?;
+    app_state
+        .graphics
+        .device
+        .set_device_lost_callback(|reason, _| {
+            if reason != wgpu::DeviceLostReason::Destroyed {
+                if let (Some(window), Ok(event)) = (
+                    web_sys::window(),
+                    web_sys::Event::new("galacto-device-lost"),
+                ) {
+                    let _ = window.dispatch_event(&event);
+                }
+            }
+        });
     let app_state_rc = Rc::new(RefCell::new(app_state));
 
     {
@@ -1328,32 +1347,25 @@ async fn run() -> Result<(), JsValue> {
         closure.forget();
     }
 
-    request_animation_frame();
+    window.dispatch_event(&web_sys::Event::new("galacto-render-ready")?)?;
 
     Ok(())
 }
 
 #[cfg(not(feature = "performance-host"))]
-fn request_animation_frame() {
-    let closure = Closure::once_into_js(Box::new(|time: f64| {
-        animation_frame(time as f32);
-    }));
-
-    web_sys::window()
-        .unwrap()
-        .request_animation_frame(closure.as_ref().unchecked_ref())
-        .unwrap();
+#[wasm_bindgen]
+pub fn halt_rendering() {
+    // A trapped frame may still hold a RefCell borrow. Set the guard without
+    // borrowing AppState; resize/controls must never enter that frame again.
+    RENDER_HALTED.set(true);
 }
 
 #[cfg(not(feature = "performance-host"))]
-fn animation_frame(time: f32) {
-    with_app_mut((), |app| {
+#[wasm_bindgen]
+pub fn animation_frame(time: f32) -> Result<(), JsValue> {
+    with_app_mut(Ok(()), |app| {
         app.update(time);
         app.update_audio();
-        if let Err(e) = app.render() {
-            console_log!("Render error: {:?}", e);
-        }
-    });
-
-    request_animation_frame();
+        app.render()
+    })
 }

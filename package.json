@@ -17,7 +17,7 @@
     "format": "cargo fmt",
     "check:js": "node scripts/check-js.mjs",
     "test:pwa": "node --test scripts/pwa-update.test.mjs",
-    "test:gpu-telemetry": "node --test scripts/gpu-readback-telemetry.test.mjs",
+    "test:gpu-telemetry": "node --test scripts/gpu-readback-telemetry.test.mjs scripts/render-loop.test.mjs",
     "check:deploy-metadata": "node scripts/check-deploy-metadata.mjs",
     "diagrams": "node scripts/render-diagrams.mjs",
     "check:diagrams": "node scripts/check-diagrams.mjs",
