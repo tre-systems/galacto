@@ -3,28 +3,37 @@
 // Only an opt-out preference persists; no identifiers or simulation values.
 const counts = document.getElementById("usage-counts");
 const preference = "galacto:counts";
+const usageStatus = document.getElementById("usage-status");
+let saveFailed = false;
 function syncCounts() {
+  let reason = "Counts are off because of your browser settings.";
   try {
-    counts.disabled = navigator.doNotTrack === "1" || Boolean(navigator.globalPrivacyControl);
+    counts.disabled = saveFailed || navigator.doNotTrack === "1" || Boolean(navigator.globalPrivacyControl);
     counts.checked = !counts.disabled && localStorage.getItem(preference) !== "off";
   } catch {
     counts.checked = false;
     counts.disabled = true;
+    reason = "Counts are off. Browser storage is unavailable.";
   }
+  document.getElementById("usage-choice").hidden = counts.disabled;
+  usageStatus.hidden = !counts.disabled;
+  usageStatus.textContent = saveFailed ? "Counts are off for this page. Your browser couldn’t save the change." : reason;
 }
 syncCounts();
+window.addEventListener("focus", syncCounts);
 window.addEventListener("storage", syncCounts);
 window.addEventListener("pageshow", syncCounts);
 counts.addEventListener("change", () => {
   try {
     localStorage.setItem(preference, counts.checked ? "on" : "off");
   } catch {
-    counts.checked = false;
-    counts.disabled = true;
+    saveFailed = true;
   }
+  syncCounts();
 });
 
 function countAction(action) {
+  syncCounts();
   if (!counts.checked || navigator.webdriver || location.hostname !== "galacto.org") return;
   void fetch("/api/usage", {
     method: "POST", credentials: "omit", referrerPolicy: "origin", redirect: "error",

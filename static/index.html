@@ -116,10 +116,6 @@
         <span id="controls-label">Controls</span>
       </button>
       <div id="controls-body">
-        <label class="control" title="Help improve the simulation. No identifiers, seeds or settings are sent.">
-          <input type="checkbox" id="usage-counts" />
-          Anonymous action counts
-        </label>
         <div class="control">
           <label for="scenario-select">Scenario</label>
           <select id="scenario-select">
@@ -295,6 +291,16 @@
             🔊
           </button>
         </div>
+        <details class="usage-privacy">
+          <summary>Privacy</summary>
+          <p>To improve Galacto, we count launches and features used.
+            No player IDs, seeds or settings. Cloudflare keeps counts for three months.</p>
+          <label id="usage-choice">
+            <input type="checkbox" id="usage-counts" />
+            Share anonymous counts
+          </label>
+          <p id="usage-status" hidden></p>
+        </details>
         <div class="panel-footer">
           <!-- Row 1: quiet links to the illustrated docs. Same-window navigation keeps
                them inside the installed iOS PWA instead of opening a Done-sheet browser. -->

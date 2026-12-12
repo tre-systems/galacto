@@ -215,6 +215,17 @@ body {
 }
 
 /* The panel body carries the glass chrome and sits below the cog when open. */
+.usage-privacy {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.usage-privacy summary,
+.usage-privacy label {
+  cursor: pointer;
+  padding-block: 0.35rem;
+}
+
 #controls-body {
   display: flex;
   flex-direction: column;
