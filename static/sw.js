@@ -9,6 +9,7 @@ const CACHE_NAME = `galacto-${BUILD_HASH}`;
 // per-deploy ?v= as index.html references them with; the filenames are stable.
 const REQUIRED_PRECACHE_URLS = [
   '/',
+  `/privacy.js?v=${BUILD_HASH}`,
   `/app.js?v=${BUILD_HASH}`,
   `/render-loop.js?v=${BUILD_HASH}`,
   `/pwa-update.js?v=${BUILD_HASH}`,

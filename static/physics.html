@@ -88,6 +88,7 @@
       }
       .frac > .num { border-bottom: 1.4px solid currentColor; }
     </style>
+    <meta name="visit-config" content='{"token":"b47ad154a25e4ba897b8fb39c3ed5f08","spa":false}' />
   </head>
   <body>
     <nav class="top">
@@ -382,17 +383,17 @@
       </p>
       <p class="dim">Galacto - a GPU-accelerated N-body galaxy sandbox, written in Rust and rendered with WebGPU.</p>
       <p class="dim">Built by Rob Gilks at <a href="https://tre.systems/">Total Reality Engineering</a> · <a href="https://tre.systems/writing">More writing</a></p>
+        <details class="usage-privacy">
+          <summary>Privacy</summary>
+          <p>To improve Galacto, Cloudflare measures visits and load times. We count launches and features used.
+            No player IDs, seeds or settings. Cloudflare keeps feature counts for three months.</p>
+          <label id="usage-choice">
+            <input type="checkbox" id="usage-counts" />
+            Share visit and feature counts
+          </label>
+          <p id="usage-status" hidden></p>
+        </details>
     </footer>
-    <!-- Cloudflare Web Analytics: anonymous visit counts, production origin
-         only so local/dev/smoke runs never emit RUM requests. -->
-    <script>
-      if (location.hostname.endsWith('galacto.org')) {
-        const beacon = document.createElement('script');
-        beacon.defer = true;
-        beacon.src = 'https://static.cloudflareinsights.com/beacon.min.js';
-        beacon.setAttribute('data-cf-beacon', '{"token": "b47ad154a25e4ba897b8fb39c3ed5f08"}');
-        document.head.appendChild(beacon);
-      }
-    </script>
+    <script type="module" src="/privacy.js?v=__CACHE_BUST__"></script>
   </body>
 </html>

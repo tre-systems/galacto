@@ -53,6 +53,7 @@
 
     <script src="sentry-config.js?v=__CACHE_BUST__"></script>
     <script src="sentry.js?v=__CACHE_BUST__" defer></script>
+    <meta name="visit-config" content='{"token":"b47ad154a25e4ba897b8fb39c3ed5f08","spa":false}' />
   </head>
   <body>
     <!-- Loading screen -->
@@ -293,11 +294,11 @@
         </div>
         <details class="usage-privacy">
           <summary>Privacy</summary>
-          <p>To improve Galacto, we count launches and features used.
-            No player IDs, seeds or settings. Cloudflare keeps counts for three months.</p>
+          <p>To improve Galacto, Cloudflare measures visits and load times. We count launches and features used.
+            No player IDs, seeds or settings. Cloudflare keeps feature counts for three months.</p>
           <label id="usage-choice">
             <input type="checkbox" id="usage-counts" />
-            Share anonymous counts
+            Share visit and feature counts
           </label>
           <p id="usage-status" hidden></p>
         </details>
@@ -354,16 +355,5 @@
       <button id="update-dismiss" type="button" aria-label="Dismiss" title="Dismiss">✕</button>
     </div>
     <script type="module" src="app.js?v=__CACHE_BUST__"></script>
-    <!-- Cloudflare Web Analytics: anonymous visit counts, production origin
-         only so local/dev/smoke runs never emit RUM requests. -->
-    <script>
-      if (location.hostname.endsWith('galacto.org')) {
-        const beacon = document.createElement('script');
-        beacon.defer = true;
-        beacon.src = 'https://static.cloudflareinsights.com/beacon.min.js';
-        beacon.setAttribute('data-cf-beacon', '{"token": "b47ad154a25e4ba897b8fb39c3ed5f08"}');
-        document.head.appendChild(beacon);
-      }
-    </script>
   </body>
 </html>

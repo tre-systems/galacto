@@ -12,6 +12,7 @@ const requiredFiles = [
   '_headers',
   '_worker.js',
   'app.js',
+  'privacy.js',
   'render-loop.js',
 
   'audio.html',

@@ -89,6 +89,9 @@ jobs:
       - name: Check JavaScript syntax
         run: npm run check:js
 
+      - name: Test privacy preferences and usage counts
+        run: node --test scripts/usage.test.mjs
+
       - name: Test GPU readback diagnostics
         run: npm run test:gpu-telemetry
 

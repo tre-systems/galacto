@@ -1,6 +1,6 @@
 # Galacto
 
-**Controls → Privacy** lets you turn off anonymous feature counts for this browser. When privacy signals or storage block counts, the panel explains why instead of offering a switch.
+**Controls → Privacy** and the article footers share a browser preference for feature counts, visits and load times. Cloudflare Web Analytics loads only on eligible production pages after an eight-second delay. Withdrawal cancels pending reports and blocks late visit reports for the current page. When privacy signals or storage block counts, the panel explains why instead of offering a switch.
 On the production site, a launch counts eight seconds after the first successful frame.
 Scenario selections, committed control changes and audio starts count separately.
 The same-origin endpoint accepts only fixed action names for the private Antenna dashboard,

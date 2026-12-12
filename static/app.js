@@ -1,59 +1,16 @@
 // Browser bootstrap and DOM wiring for Galacto's WebGPU/WASM app.
 
-// Only an opt-out preference persists; no identifiers or simulation values.
-const counts = document.getElementById("usage-counts");
-const preference = "galacto:counts";
-const usageStatus = document.getElementById("usage-status");
-let saveFailed = false;
-function syncCounts() {
-  let reason = "Counts are off because of your browser settings.";
-  try {
-    counts.disabled = saveFailed || navigator.doNotTrack === "1" || Boolean(navigator.globalPrivacyControl);
-    counts.checked = !counts.disabled && localStorage.getItem(preference) !== "off";
-  } catch {
-    counts.checked = false;
-    counts.disabled = true;
-    reason = "Counts are off. Browser storage is unavailable.";
-  }
-  document.getElementById("usage-choice").hidden = counts.disabled;
-  usageStatus.hidden = !counts.disabled;
-  usageStatus.textContent = saveFailed ? "Counts are off for this page. Your browser couldn’t save the change." : reason;
-}
-syncCounts();
-window.addEventListener("focus", syncCounts);
-window.addEventListener("storage", syncCounts);
-window.addEventListener("pageshow", syncCounts);
-counts.addEventListener("change", () => {
-  try {
-    localStorage.setItem(preference, counts.checked ? "on" : "off");
-  } catch {
-    saveFailed = true;
-  }
-  syncCounts();
-});
-
-function countAction(action) {
-  syncCounts();
-  if (!counts.checked || navigator.webdriver || location.hostname !== "galacto.org") return;
-  void fetch("/api/usage", {
-    method: "POST", credentials: "omit", referrerPolicy: "origin", redirect: "error",
-    headers: { "X-Simulation-Action": action },
-  }).catch(() => {});
-}
-
 let firstFrame = true;
-function countLaunch() {
-  firstFrame = false;
-  // Leave time to opt out before counting a successful launch.
-  if (counts.checked) setTimeout(() => countAction("simulation_started"), 8000);
-}
-
 const MAX_PARTICLE_COUNT = 163840;
 const PARTICLE_COUNT_STEP = 256;
 let activeParticleCount = MAX_PARTICLE_COUNT / 10;
 
 const assetVersion = new URL(import.meta.url).searchParams.get("v");
 const assetVersionSuffix = assetVersion ? `?v=${encodeURIComponent(assetVersion)}` : "";
+
+// Optional reporting must not prevent the simulation from starting.
+const { countLaunch, countAction } = await import(`./privacy.js${assetVersionSuffix}`)
+  .catch(() => ({ countLaunch() {}, countAction() {} }));
 
 function warmAppShellCache() {
   if (!assetVersion || !("caches" in window)) return;
@@ -255,7 +212,10 @@ async function init() {
     const loop = standaloneRenderLoop({
       frame: (time) => {
         mod.animation_frame(time);
-        if (firstFrame) countLaunch();
+        if (firstFrame) {
+          firstFrame = false;
+          countLaunch();
+        }
       },
       request: (tick) => requestAnimationFrame(tick),
       halt: () => {
