@@ -2,9 +2,40 @@
 // like a page request gets a real 404 instead of falling back to the app shell.
 const PAGES = new Set(["/", "/physics", "/engineering", "/audio"]);
 
+const actions = new Set([
+  "simulation_started",
+  "parameters_changed",
+  "audio_started",
+  "scenario_spiral",
+  "scenario_merger",
+  "scenario_head_on",
+  "scenario_retrograde",
+  "scenario_minor",
+  "scenario_group",
+  "scenario_m51",
+]);
+
+// The action is a fixed category, never a seed, URL or user-supplied label.
+async function usage(request, env) {
+  const action = request.headers.get("X-Simulation-Action");
+  if (request.method !== "POST" || (request.body && request.headers.get("content-length") !== "0") ||
+      new URL(request.url).origin !== "https://galacto.org" ||
+      request.headers.get("Origin") !== "https://galacto.org" ||
+      !actions.has(action) || (request.body && await request.text())) return new Response(null, { status: 400 });
+  if (request.headers.get("Sec-GPC") !== "1" && request.headers.get("DNT") !== "1") {
+    env.APP_USAGE.writeDataPoint({
+      indexes: ["galacto"],
+      blobs: [action],
+      doubles: [1],
+    });
+  }
+  return new Response(null, { status: 204 });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/api/usage") return usage(request, env);
 
     // Canonical host: redirect the legacy and www hostnames to the apex before
     // falling through to the static asset handler.

@@ -1,5 +1,12 @@
 # Galacto
 
+**Anonymous action counts** in Controls lets you turn off feature statistics for this browser.
+On the production site, a launch counts eight seconds after the first successful frame.
+Scenario selections, committed control changes and audio starts count separately.
+The same-origin endpoint accepts only fixed action names for the private Antenna dashboard,
+not identifiers, seeds or settings. Counts default on unless opted out or blocked by browser
+privacy preferences. Run `node --test scripts/usage.test.mjs` to check the endpoint.
+
 A GPU-accelerated **self-gravitating N-body** galaxy sandbox: 16,384 bodies by default (adjustable up to 10×) where every body pulls on every other. Switch between spiral disks, galaxy collisions, and an M51-style flyby; tune Toomre Q, gas, bulge mass, speed, gravity, and the dark-matter halo; and hear a synthesized soundscape driven by the simulation. Written in **Rust**, compiled to **WebAssembly**, and rendered with **WebGPU** — it runs entirely in the browser.
 
 **Live:** [galacto.org](https://galacto.org/) — needs a [WebGPU-capable browser](#browser-support).

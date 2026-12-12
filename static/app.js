@@ -1,4 +1,44 @@
 // Browser bootstrap and DOM wiring for Galacto's WebGPU/WASM app.
+
+// Only an opt-out preference persists; no identifiers or simulation values.
+const counts = document.getElementById("usage-counts");
+const preference = "galacto:counts";
+function syncCounts() {
+  try {
+    counts.disabled = navigator.doNotTrack === "1" || Boolean(navigator.globalPrivacyControl);
+    counts.checked = !counts.disabled && localStorage.getItem(preference) !== "off";
+  } catch {
+    counts.checked = false;
+    counts.disabled = true;
+  }
+}
+syncCounts();
+window.addEventListener("storage", syncCounts);
+window.addEventListener("pageshow", syncCounts);
+counts.addEventListener("change", () => {
+  try {
+    localStorage.setItem(preference, counts.checked ? "on" : "off");
+  } catch {
+    counts.checked = false;
+    counts.disabled = true;
+  }
+});
+
+function countAction(action) {
+  if (!counts.checked || navigator.webdriver || location.hostname !== "galacto.org") return;
+  void fetch("/api/usage", {
+    method: "POST", credentials: "omit", referrerPolicy: "origin", redirect: "error",
+    headers: { "X-Simulation-Action": action },
+  }).catch(() => {});
+}
+
+let firstFrame = true;
+function countLaunch() {
+  firstFrame = false;
+  // Leave time to opt out before counting a successful launch.
+  if (counts.checked) setTimeout(() => countAction("simulation_started"), 8000);
+}
+
 const MAX_PARTICLE_COUNT = 163840;
 const PARTICLE_COUNT_STEP = 256;
 let activeParticleCount = MAX_PARTICLE_COUNT / 10;
@@ -204,7 +244,10 @@ async function init() {
     const mod = await import(`./galacto.js${assetVersionSuffix}`);
     const { standaloneRenderLoop } = await import(`./render-loop.js${assetVersionSuffix}`);
     const loop = standaloneRenderLoop({
-      frame: (time) => mod.animation_frame(time),
+      frame: (time) => {
+        mod.animation_frame(time);
+        if (firstFrame) countLaunch();
+      },
       request: (tick) => requestAnimationFrame(tick),
       halt: () => {
         const prompt = document.getElementById("gpu-restart");
@@ -316,7 +359,15 @@ function setupScenarioControl(mod, collapse) {
   const sel = document.getElementById("scenario-select");
   sel.addEventListener("change", () => {
     mod.set_scenario(parseInt(sel.value, 10));
+    const names = ["spiral", "merger", "head_on", "retrograde", "minor", "group", "m51"];
+    countAction("scenario_" + names[sel.value]);
     collapse();
+  });
+  document.getElementById("controls-body").addEventListener("change", (event) => {
+    const el = event.target;
+    if (event.isTrusted && ((el.type === "range" && el.id !== "volume-slider") || el.id === "halo-select")) {
+      countAction("parameters_changed");
+    }
   });
 }
 
@@ -940,6 +991,7 @@ function setupAutoSound(mod) {
       },
     );
     if (running) {
+      countAction("audio_started");
       events.forEach((e) =>
         window.removeEventListener(e, tryStart, { capture: true })
       );

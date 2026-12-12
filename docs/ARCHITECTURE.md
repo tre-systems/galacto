@@ -236,7 +236,7 @@ in isolated browsers without opening the owner's controller.
 
 ## What This Architecture Deliberately Does Not Include
 
-- **No server or persistence.** Everything runs client-side; there is no backend or save state.
+- **No server-side simulation state.** The Pages Worker only handles routing and optional fixed-category action counts at `/api/usage` for the `app_usage` dataset.
 - **No CPU physics.** All per-body work is on the GPU; the CPU only sets `dt`, the camera, and pause/speed state. Per-body data is never read back — only a tiny core-statistics aggregate, asynchronously and throttled, to drive the audio.
 - **No threads.** The WASM is single-threaded — no `rayon`, no `SharedArrayBuffer`. It therefore needs **no** cross-origin-isolation (COOP/COEP) headers. The `_headers` file sets no-cache revalidation plus the site's CSP and other browser-safety headers; the JS glue is cache-busted via `?v=`.
 - **No force approximation (yet).** Gravity is the exact all-pairs sum, `O(N²)`. That is what keeps the default body count near ~16k for interactive speed — the body-count slider goes to 10×, but at the top end the ~100× work makes it heavy on most GPUs; a Barnes-Hut tree or particle-mesh/FFT solver would scale to far more bodies cheaply but is a much larger change (see the [backlog](../BACKLOG.md)).
