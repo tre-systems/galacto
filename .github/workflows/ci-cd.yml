@@ -61,6 +61,9 @@ jobs:
       - name: Run tests
         run: cargo test
 
+      - name: Smoke-test headless reference harness
+        run: cargo run --example headless -- --backend cpu --scenario grand-design --count 256 --steps 30 --strict
+
       - name: Audit Rust dependencies
         run: |
           cargo_install() {

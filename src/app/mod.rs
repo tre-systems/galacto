@@ -1,5 +1,7 @@
-//! `AppState` composition root: owns the GPU, simulation, camera, input,
-//! post-processing, audio engine, auto-replay state, and visual pulse state.
+//! `AppState` composition root: frame loop (`update` → `update_audio` → `render`),
+//! audio-state assembly, and count-aware substep scheduling.
+
+mod controls;
 
 use crate::audio::AudioEngine;
 use crate::auto_replay::AutoReplay;
@@ -9,7 +11,7 @@ use crate::graphics::Graphics;
 use crate::input::InputHandler;
 use crate::postprocess::{self, PostProcess};
 use crate::scenarios::{self, Scenario};
-use crate::simulation::{self, HaloKind, Reseed, Simulation};
+use crate::simulation::{self, HaloKind, Simulation};
 use crate::utils::console_log;
 use crate::visual_pulse::{PostMod, VisualPulse};
 use crate::{arrangement, music};
@@ -19,25 +21,21 @@ use wasm_bindgen::JsValue;
 const MAX_SUBSTEPS: u32 = 32;
 /// Maximum speed multiplier the UI may request.
 pub(crate) const MAX_SPEED: f32 = 8.0;
-/// Simulation speed and disk seeding parameters for the composed cinematic piece.
-const FLYBY_SIM_SPEED: f32 = 0.18;
-const COMPOSED_DISK_TEMP: f32 = 1.0;
-const COMPOSED_GAS_FRACTION: f32 = 0.45;
 
 /// Page slider ranges used to normalise values for the soundscape (kept in sync
 /// with `static/index.html`).
 const UI_MIN_SPEED: f32 = 0.25;
-const UI_MIN_GRAVITY: f32 = 0.25;
-const UI_MAX_GRAVITY: f32 = 4.0;
-const UI_MAX_HALO_V0: f32 = simulation::HALO_V0 * 2.0;
+pub(super) const UI_MIN_GRAVITY: f32 = 0.25;
+pub(super) const UI_MAX_GRAVITY: f32 = 4.0;
+pub(super) const UI_MAX_HALO_V0: f32 = simulation::HALO_V0 * 2.0;
 const UI_MAX_GAS_FRACTION: f32 = 0.5;
 const UI_MAX_BULGE_FRAC: f32 = 0.6;
 const UI_MIN_DISK_TEMP: f32 = 0.5;
 const UI_MAX_DISK_TEMP: f32 = 3.0;
-const UI_MIN_HALO_RC_SCALE: f32 = 0.4;
-const UI_MAX_HALO_RC_SCALE: f32 = 2.5;
-const UI_MIN_PARTICLE_SIZE: f32 = 0.006;
-const UI_MAX_PARTICLE_SIZE: f32 = 0.026;
+pub(super) const UI_MIN_HALO_RC_SCALE: f32 = 0.4;
+pub(super) const UI_MAX_HALO_RC_SCALE: f32 = 2.5;
+pub(super) const UI_MIN_PARTICLE_SIZE: f32 = 0.006;
+pub(super) const UI_MAX_PARTICLE_SIZE: f32 = 0.026;
 
 /// Clamp for a single frame's elapsed time before it feeds the accumulator.
 const MAX_FRAME_DT: f32 = 0.25;
@@ -60,7 +58,7 @@ fn norm_range(value: f32, min: f32, max: f32) -> f32 {
 
 pub struct AppState {
     pub(crate) graphics: Graphics,
-    simulation: Simulation,
+    pub(super) simulation: Simulation,
     pub(crate) camera: Camera,
     pub(crate) input_handler: InputHandler,
     postprocess: PostProcess,
@@ -69,7 +67,7 @@ pub struct AppState {
     pub(crate) accumulator: f32,
     steps_this_frame: u32,
     pub(crate) sim_time: f32,
-    frame_dt: f32,
+    pub(super) frame_dt: f32,
     pub(crate) fps_ema: f32,
     pub(crate) speed: f32,
     pub(crate) scenario: Scenario,
@@ -77,9 +75,9 @@ pub struct AppState {
     pub(crate) gas_fraction: f32,
     pub(crate) bulge_frac: f32,
     pub(crate) particle_count: u32,
-    audio_particle_count: u32,
+    pub(super) audio_particle_count: u32,
     pub(crate) halo_kind: HaloKind,
-    halo_visible: bool,
+    pub(super) halo_visible: bool,
     pub(crate) gravity: f32,
     pub(crate) halo_v0: f32,
     pub(crate) halo_rc_scale: f32,
@@ -95,12 +93,12 @@ pub struct AppState {
     autopilot_t: f32,
     pub(crate) autopilot_speed: f32,
     pub(crate) arrangement: Option<arrangement::Arrangement>,
-    arrangement_t: f64,
-    core_signals: CoreSignals,
+    pub(super) arrangement_t: f64,
+    pub(super) core_signals: CoreSignals,
     visual_pulse: VisualPulse,
     post_mod: PostMod,
-    auto_replay: AutoReplay,
-    replay_fade: f32,
+    pub(super) auto_replay: AutoReplay,
+    pub(super) replay_fade: f32,
 }
 
 impl AppState {
@@ -341,167 +339,6 @@ impl AppState {
         self.camera.set_aspect_ratio(size.0 as f32 / size.1 as f32);
     }
 
-    pub fn set_temperature(&mut self, temp: f32) {
-        self.disk_temp = temp;
-    }
-
-    pub fn stage_gas_fraction(&mut self, fraction: f32) {
-        self.gas_fraction = fraction.clamp(0.0, 1.0);
-    }
-
-    pub fn set_gas_fraction(&mut self, fraction: f32) {
-        self.stage_gas_fraction(fraction);
-        self.reseed();
-    }
-
-    pub fn stage_bulge_fraction(&mut self, fraction: f32) {
-        self.bulge_frac = fraction.clamp(0.0, 0.8);
-    }
-
-    pub fn set_bulge_fraction(&mut self, fraction: f32) {
-        self.stage_bulge_fraction(fraction);
-        self.reseed();
-    }
-
-    pub fn set_scenario(&mut self, id: u32) {
-        self.scenario = Scenario::from_id(id);
-        self.reseed();
-    }
-
-    pub fn restart(&mut self) {
-        self.reseed();
-    }
-
-    fn reseed(&mut self) {
-        self.sim_time = 0.0;
-        self.core_signals.reset();
-        self.auto_replay.reset_cycle();
-        self.simulation.reseed(
-            &self.graphics.queue,
-            Reseed {
-                scenario: self.scenario,
-                temp: self.disk_temp,
-                gas_fraction: self.gas_fraction,
-                bulge_frac: self.bulge_frac,
-                count: self.particle_count,
-                gravity: self.gravity,
-                halo_v0: self.halo_v0,
-                halo_rc_scale: self.halo_rc_scale,
-                halo_kind: self.halo_kind,
-                duration_secs: self
-                    .arrangement
-                    .as_ref()
-                    .map_or(600.0, |a| a.duration as f32),
-            },
-        );
-    }
-
-    pub fn stage_count_for_audio(&mut self, count: u32) {
-        self.audio_particle_count = simulation::clamp_particle_count(count);
-    }
-
-    pub fn set_count(&mut self, count: u32) {
-        self.particle_count = simulation::clamp_particle_count(count);
-        self.audio_particle_count = self.particle_count;
-        self.speed = self.speed.min(max_speed_for_count(self.particle_count));
-        self.reseed();
-    }
-
-    pub fn set_gravity(&mut self, gravity: f32) {
-        self.gravity = gravity;
-        self.push_physics();
-    }
-
-    pub fn set_halo(&mut self, halo_v0: f32) {
-        self.halo_v0 = halo_v0;
-        self.push_physics();
-    }
-
-    pub fn set_halo_concentration(&mut self, scale: f32) {
-        self.halo_rc_scale = scale.clamp(0.1, 5.0);
-        self.push_physics();
-    }
-
-    fn push_physics(&self) {
-        self.simulation.set_physics(
-            &self.graphics.queue,
-            self.scenario.softening(),
-            self.gravity,
-            self.halo_v0,
-            self.halo_rc_scale,
-            self.halo_kind,
-        );
-    }
-
-    pub fn set_halo_profile(&mut self, id: u32) {
-        self.halo_kind = HaloKind::from_id(id);
-        self.reseed();
-    }
-
-    pub fn set_halo_visible(&mut self, visible: bool) {
-        self.halo_visible = visible;
-    }
-
-    pub fn set_particle_size(&mut self, size: f32) {
-        self.particle_size = size;
-    }
-
-    pub fn set_glow(&mut self, glow: f32) {
-        self.glow_extent = glow.clamp(0.0, 1.0);
-    }
-
-    pub fn set_autopilot(&mut self, on: bool) {
-        self.autopilot = on;
-    }
-
-    pub fn set_autopilot_speed(&mut self, speed: f32) {
-        self.autopilot_speed = speed.clamp(0.0, 4.0);
-    }
-
-    pub fn set_auto_replay(&mut self, on: bool) {
-        self.auto_replay.set_enabled(on);
-        if !on {
-            self.replay_fade = 1.0;
-        }
-    }
-
-    pub fn start_arrangement(&mut self, duration: f64, seed: u32) {
-        self.autopilot = false;
-        self.scenario = Scenario::GrandDesign;
-        self.disk_temp = COMPOSED_DISK_TEMP;
-        self.gas_fraction = COMPOSED_GAS_FRACTION;
-        self.speed = FLYBY_SIM_SPEED;
-        self.arrangement = Some(arrangement::Arrangement::new(duration, seed, self.scenario));
-        self.arrangement_t = 0.0;
-        self.reseed();
-    }
-
-    pub fn stop_arrangement(&mut self) {
-        self.arrangement = None;
-    }
-
-    fn advance_arrangement(&mut self) {
-        let Some(arr) = self.arrangement else {
-            return;
-        };
-        self.arrangement_t += self.frame_dt as f64;
-        let pose = arr.camera(self.arrangement_t);
-        self.camera.scale = pose.scale.clamp(0.001, 5.0);
-        self.camera.rotation_x = pose.rot_x.clamp(-1.5, 1.5);
-        self.camera.rotation_y = pose.rot_y;
-        let p = arr.physics(self.arrangement_t);
-        let denorm = |n: f32, lo: f32, hi: f32| lo + n.clamp(0.0, 1.0) * (hi - lo);
-        self.gravity = denorm(p.gravity, UI_MIN_GRAVITY, UI_MAX_GRAVITY);
-        self.halo_v0 = (p.halo.clamp(0.0, 1.0) * UI_MAX_HALO_V0).max(0.0);
-        self.halo_rc_scale = denorm(p.halo_size, UI_MIN_HALO_RC_SCALE, UI_MAX_HALO_RC_SCALE);
-        self.glow_extent = p.glow.clamp(0.0, 1.0);
-        self.particle_size = denorm(p.star_size, UI_MIN_PARTICLE_SIZE, UI_MAX_PARTICLE_SIZE);
-        self.push_physics();
-        if self.arrangement_t >= arr.duration {
-            self.arrangement = None;
-        }
-    }
-
     fn galaxy_state(&mut self) -> music::GalaxyState {
         let (lo, hi) = (0.001_f32.ln(), 5.0_f32.ln());
         let zoom = ((self.camera.scale.ln() - lo) / (hi - lo)).clamp(0.0, 1.0);
@@ -565,47 +402,5 @@ impl AppState {
             (0.0, 0.0)
         };
         self.post_mod = self.visual_pulse.step(self.frame_dt, onset, pad_energy);
-    }
-
-    pub fn resume_audio(&self) {
-        if let Some(audio) = &self.audio {
-            audio.resume();
-        }
-    }
-
-    pub fn audio_running(&self) -> bool {
-        self.audio.as_ref().is_some_and(AudioEngine::is_running)
-    }
-
-    pub fn set_sound(&mut self, on: bool) {
-        if on && self.audio.is_none() {
-            self.audio = AudioEngine::new();
-            match &mut self.audio {
-                Some(audio) => {
-                    audio.set_volume(self.sound_volume);
-                    audio.set_muted(self.sound_muted);
-                }
-                None => {
-                    console_log!("Audio unavailable in this browser/context.");
-                }
-            }
-        }
-        if let Some(audio) = &mut self.audio {
-            audio.set_enabled(on);
-        }
-    }
-
-    pub fn set_volume(&mut self, volume: f32) {
-        self.sound_volume = volume.clamp(0.0, 1.0);
-        if let Some(audio) = &mut self.audio {
-            audio.set_volume(self.sound_volume);
-        }
-    }
-
-    pub fn set_muted(&mut self, muted: bool) {
-        self.sound_muted = muted;
-        if let Some(audio) = &mut self.audio {
-            audio.set_muted(muted);
-        }
     }
 }

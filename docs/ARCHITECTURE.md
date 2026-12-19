@@ -25,7 +25,9 @@ The toolchain is plain `stable` (`rust-toolchain.toml`) — no nightly, no `buil
 ```
 src/
 ├── lib.rs               # WASM boundary: #[wasm_bindgen] exports + rAF bootstrap
-├── app.rs               # AppState composition root: update/audio/render loop + setters
+├── app/
+│   ├── mod.rs           # AppState composition root: update/audio/render loop + GalaxyState assembly
+│   └── controls.rs      # Live/staged setters, reseed, arrangement playback, audio controls
 ├── core_signals.rs      # Pure slew-limited core-dynamics conditioning (mass, flux, churn, coherence, spin)
 ├── visual_pulse.rs      # Pure bounded audio-reactive exposure/bloom envelope
 ├── auto_replay.rs       # Pure unattended display fade + re-seed state machine
@@ -45,7 +47,10 @@ src/
 │   └── tests.rs         # Scenario seeding and physical-contrast unit tests
 ├── camera.rs            # Orbit camera: scale + rotation → view-projection matrix
 ├── input.rs             # Mouse / wheel / touch (pinch) / keyboard → camera; pause + reset
-├── music.rs             # Pure generative engine: GalaxyState → pad + texture + note events
+├── music/
+│   ├── mod.rs           # Pure generative engine: GalaxyState → pad + texture + note events
+│   ├── harmony.rs       # Scales, concert-pitch helper, per-scenario modal character
+│   └── tests.rs         # Native unit tests for music generation and bounds
 ├── audio/
 │   ├── mod.rs           # Live AudioEngine scheduler + offline render_offline + pulse telemetry
 │   ├── graph.rs         # Shared Web Audio node Graph (live + offline)
@@ -77,7 +82,7 @@ galacto is small, but nearly every file is an instance of one of a handful of re
 
 **Pass-ordered hazards instead of ping-pong.** The all-pairs sum means every body reads every other body's position, so positions must not change mid-sum. Rather than double-buffer the whole particle array (ping-pong), each step runs as separate passes over one buffer: a half-drift moves every body to the step midpoint, `compute_accel` reads those positions and writes a separate `accel` buffer, then the kick + second half-drift reads `accel` and advances each body in place (see Simulation & Physics for the leapfrog). Each body only ever writes its own slot, and every pass boundary makes the previous pass's writes visible to the next read — so a single particle buffer suffices, with the small `accel` buffer as the only extra copy.
 
-**Owning composition root (`AppState`).** One struct (`src/app.rs`) owns the long-lived subsystems — `Graphics`, `Simulation`, `Camera`, `InputHandler`, `PostProcess`, the optional `AudioEngine`, `CoreSignals`, `VisualPulse`, `AutoReplay`, and the arrangement/autopilot state — and is the only orchestrator. Each frame it calls `update()`, `update_audio()`, then `render()`. Exported setters in `src/lib.rs` mutate `AppState` and delegate narrowly to the owning subsystem. Subsystems never reach for each other; they are wired together only through `AppState`.
+**Owning composition root (`AppState`).** One struct (`src/app/`) owns the long-lived subsystems — `Graphics`, `Simulation`, `Camera`, `InputHandler`, `PostProcess`, the optional `AudioEngine`, `CoreSignals`, `VisualPulse`, `AutoReplay`, and the arrangement/autopilot state — and is the only orchestrator. Each frame it calls `update()`, `update_audio()`, then `render()`. Exported setters in `src/lib.rs` mutate `AppState` and delegate narrowly to the owning subsystem. Subsystems never reach for each other; they are wired together only through `AppState`.
 
 **Standalone render loop.** Rust initializes the engine and signals when the first frame can run. The page schedules the next animation frame only after the current WASM call returns successfully. A fatal frame exception or unexpected device loss stops scheduling, leaves the original error reportable, and offers a manual restart at the default particle count. A rejected audio readback alone does not stop the renderer. The loop, resize handler and controls share the same `AppState`; the halt flag is independent of its borrow so a trapped frame is not re-entered. The performance host owns its own frame loop.
 

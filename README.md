@@ -90,7 +90,7 @@ npm run dev     # builds, then serves on http://localhost:8000
 
 ### Project Structure
 
-- `src/` — Rust engine modules (`app`, `simulation/`, `scenarios/`, `audio/`, `music`, `arrangement`, `mastering`, `postprocess`, `camera`, `input`, etc.), with the WGSL shaders in `src/shaders/`
+- `src/` — Rust engine modules (`app/`, `simulation/`, `scenarios/`, `audio/`, `music/`, `arrangement`, `mastering`, `postprocess`, `camera`, `input`, etc.), with the WGSL shaders in `src/shaders/`
 - `examples/` — native headless validation and profiling harness (`examples/headless.rs`)
 - `static/` — frontend assets (`index.html`, `styles.css`, `favicon.svg`, `_headers`)
 - `docs/` — architecture writeup and diagrams

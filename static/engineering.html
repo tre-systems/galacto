@@ -301,7 +301,7 @@ rand = { version = <span class="t">"0.10"</span>, default-features = <span class
           in whole fixed steps. Refresh rate changes how many frames you see, not the size of a physics step.
         </p>
         <figure class="code">
-          <figcaption><span class="lang">rust</span><span class="path">src/app.rs - the accumulator</span></figcaption>
+          <figcaption><span class="lang">rust</span><span class="path">src/app/mod.rs - the accumulator</span></figcaption>
           <pre><code><span class="c">// Bank real elapsed time (clamped against a stall), scaled by the speed knob.</span>
 <span class="k">self</span>.accumulator += frame_dt.<span class="f">clamp</span>(<span class="t">0.0</span>, MAX_FRAME_DT) * <span class="k">self</span>.speed;
 
@@ -385,6 +385,7 @@ clip.y += corner.y * camera.size * clip.w;</code></pre>
           <li><strong>Fixed timestep + accumulator.</strong> The display rate never changes integration accuracy (§05).</li>
           <li><strong>Deterministic RNG.</strong> A fixed-seed <code>StdRng::seed_from_u64</code> draws no OS entropy, so initial conditions are repeatable and there is no <code>getrandom</code> wasm backend to configure.</li>
           <li><strong>Cast, don't serialise.</strong> <code>bytemuck</code> turns <code>#[repr(C)]</code> structs into byte slices for buffer writes with zero copies.</li>
+          <li><strong>Validate GPU physics natively.</strong> <code>examples/headless.rs</code> runs the exact <code>update.wgsl</code> compute passes on native <code>wgpu</code> beside a pure-Rust reference solver (<code>src/simulation/reference.rs</code>) to verify energy, angular momentum, and GPU-vs-CPU parity without a browser.</li>
         </ul>
         <div class="note warn">
           <span class="tag">On WebGPU support</span>

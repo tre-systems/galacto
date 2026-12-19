@@ -380,10 +380,12 @@
         <p>
           What makes it feel <em>alive</em> is that the controls of the instrument are the galaxy's own
           numbers. A small, throttled GPU read-back (the same one the <a href="/engineering">engineering</a>
-          calls the one sanctioned exception to keeping state on the GPU) returns how much mass has gathered
-          at the core, whether matter is falling in or streaming out, how much it is churning, and whether
-          that motion is <em>organised</em> or random. Those, with the camera and the live sliders, drive the
-          sound:
+          calls the one sanctioned exception to keeping state on the GPU) returns four windowed core
+          aggregates: how much mass has gathered at the core, whether matter is falling in or streaming out,
+          how much it is churning (yielding <em>coherence</em> - organised vs. random motion), and its net
+          z-axis angular momentum (core swirl). Those, with the camera and the live sliders, drive the
+          sound, while note onsets and pad energy feed back only a restrained exposure/bloom breath in
+          post-processing (<code>src/visual_pulse.rs</code>), strictly subordinate to the simulation:
         </p>
         <figure class="diagram">
           <svg viewBox="0 0 800 392" role="img" aria-label="Mapping from galaxy signals on the left to sound parameters on the right.">
@@ -433,7 +435,7 @@
           from the physics:
         </p>
         <figure class="code">
-          <figcaption><span class="lang">rust</span><span class="path">src/music.rs - flux and coherence shape the pad</span></figcaption>
+          <figcaption><span class="lang">rust</span><span class="path">src/music/mod.rs - flux and coherence shape the pad</span></figcaption>
           <pre><code><span class="c">// Radial flux makes the pad *breathe*: matter collapsing inward (flux &lt; 0)</span>
 <span class="c">// lifts it into tension; matter streaming back out (flux &gt; 0) lets it settle.</span>
 <span class="k">let</span> bend = (gravity - <span class="t">0.5</span>) * <span class="t">4.5</span> + (halo - <span class="t">0.5</span>) * <span class="t">1.2</span> - <span class="t">3.4</span> * core_flux;
@@ -443,15 +445,16 @@
 <span class="k">let</span> churn_detune = core_activity * (<span class="t">6.0</span> + <span class="t">12.0</span> * (<span class="t">1.0</span> - coherence));</code></pre>
         </figure>
         <p>
-          The <strong>scenario</strong> sets the musical character: the lone disk and the M51 flyby get serene,
-          consonant modes (a major pentatonic, or Lydian held calm over the drama), while the violent
+          The <strong>scenario</strong> sets the musical character: the lone disk and the M51-style tidal
+          flybys (prograde, retrograde, polar, and twin) get serene,
+          consonant modes (a major pentatonic, Lydian, or calm Dorian over the drama), while the violent
           collisions shift to darker, busier modes (Dorian, Phrygian) with more tension in the pad. And the
           <strong>tempo</strong> follows the research directly - faster tempo tends to raise arousal
           <a href="#r10">[10]</a><a href="#r11">[11]</a>, so the grid stays slow (~50–85 steps per minute) and
           each step emits at most one note or sparkle; it never turns frantic, even at full simulation speed:
         </p>
         <figure class="code">
-          <figcaption><span class="lang">rust</span><span class="path">src/music.rs - the note grid stays calm</span></figcaption>
+          <figcaption><span class="lang">rust</span><span class="path">src/music/mod.rs - the note grid stays calm</span></figcaption>
           <pre><code><span class="c">// ~50 BPM (1.3 s) when calm, easing only to ~85 BPM at full speed - slow and</span>
 <span class="c">// never frantic. Slow tempo is the useful arousal lever.</span>
 <span class="k">pub fn</span> <span class="f">step_seconds</span>(&amp;<span class="k">self</span>, state: &amp;<span class="t">GalaxyState</span>) -&gt; <span class="t">f64</span> {

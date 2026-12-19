@@ -48,7 +48,7 @@ cargo check --target wasm32-unknown-unknown
 
 ## Code Map
 
-- WASM boundary + render loop: `src/lib.rs` (`#[wasm_bindgen(start)]`, `#[wasm_bindgen]` exports, `animation_frame`, `halt_rendering`) and `src/app.rs` (`AppState` owns all subsystems; drives `update` → `update_audio` → `render`; fixed-step accumulator scales via `set_speed`; live uniform setters vs. re-seed setters; `set_auto_replay`; `set_sound_enabled` / `set_volume` / `set_muted`).
+- WASM boundary + render loop: `src/lib.rs` (`#[wasm_bindgen(start)]`, `#[wasm_bindgen]` exports, `animation_frame`, `halt_rendering`) and `src/app/` (`mod.rs` `AppState` loop & `GalaxyState` assembly; `controls.rs` live/staged setters, `reseed`, arrangement playback, audio controls).
 - Pure loop helpers: `src/core_signals.rs` (`ease_slew`, adaptive `CoreSignals`), `src/visual_pulse.rs` (bounded onset/pad exposure+bloom breath), `src/auto_replay.rs` (unattended display fade + re-seed cycle), `src/export_wav.rs` (WAV export packaging).
 - WebGPU setup: `src/graphics.rs` (instance → adapter → device/queue → surface config; `resize`, `reconfigure`). No depth buffer — the renderer is additive and order-independent.
 - Simulation: `src/simulation/` (`mod.rs` orchestration, `types.rs` solver constants & POD Rust↔WGSL structs, `resources.rs` buffers/pipelines/bind groups, `readback.rs` async 4-lane core-stat readback, `reference.rs` native/test CPU mirror of `update.wgsl` + conservation diagnostics).
@@ -59,7 +59,7 @@ cargo check --target wasm32-unknown-unknown
 - Helpers: `src/utils.rs` (`set_panic_hook`, `console_log!`).
 - Core error type: `src/error.rs` (`AppError`); only `lib.rs` / `app.rs` converts it to `JsValue` at the wasm-bindgen boundary.
 - Post-processing: `src/postprocess.rs` (HDR `rgba16float` scene target + bloom + `PostParams` uniform for `VisualPulse` and `AutoReplay` fades; rebuilt on resize). Owned by `AppState`, run after the particle pass each frame.
-- Music (pure): `src/music.rs` (`MusicEngine` + the `GalaxyState` snapshot → a `DroneTarget` pad (with sub-bass), a `TextureTarget` (starfield, shimmer, reverb/echo/noise levels, pad resonance, orbit-driven stereo bias), and a stream of `NoteEvent`s; maps the visuals to a cosmic ambient soundscape; no web/audio deps, so it unit-tests natively like `scenarios`).
+- Music (pure): `src/music/` (`mod.rs` `MusicEngine` + `GalaxyState` → `DroneTarget`, `TextureTarget`, `NoteEvent`s; `harmony.rs` scales and per-scenario modal character; `tests.rs` native unit tests — no web/audio deps).
 - Audio (Web Audio): `src/audio/` (`mod.rs` `AudioEngine` look-ahead scheduler + `render_offline` + read-only visual pulse telemetry; `graph.rs` context-agnostic `Graph` shared by live and offline paths; `dsp.rs` node builders, procedural reverb IR, noise loop, and slow LFO/breathing helpers. No sample files).
 - Arrangement (pure): `src/arrangement.rs` (`Arrangement` — a deterministic `seed`+`duration` cinematic A→B→C arc that drives BOTH the visuals (camera pose + normalised live physics, applied in `app.rs`) and the audio (a synthetic `GalaxyState` timeline rendered offline), so a composed piece's picture and sound stay locked. No web/audio deps; native-tested).
 - Mastering (pure): `src/mastering.rs` (offline mastering + analysis DSP on planar stereo `f32` — stereo-balance correction, subsonic high-pass, mono-bass sum, ITU-R BS.1770 integrated-loudness measurement + normalisation to a target LUFS, a look-ahead true-peak limiter to a -1 dBTP ceiling, raised-cosine fades, 24-bit WAV encoding, and a `MasterReport`. No web/audio deps, so it unit-tests natively).
@@ -71,7 +71,7 @@ cargo check --target wasm32-unknown-unknown
 
 ## Tests
 
-- The crate is `cdylib` + `rlib`, so `cargo test` runs native unit tests with no GPU plus Naga WGSL shader validation (`tests/shaders.rs`). Coverage: `Particle` / `SimulationParams` layout, tile-count invariants, 4-lane readback lifecycle, and CPU solver/conservation checks (`src/simulation/`), camera math (`src/camera.rs`), scenario seeding & flyby contrasts (`src/scenarios/`), core-signal conditioning (`src/core_signals.rs`), visual pulse bounds (`src/visual_pulse.rs`), auto-replay cycling (`src/auto_replay.rs`), the generative music engine (`src/music.rs`), deterministic arrangement (`src/arrangement.rs`), and offline mastering DSP (`src/mastering.rs`).
+- The crate is `cdylib` + `rlib`, so `cargo test` runs native unit tests with no GPU plus Naga WGSL shader validation (`tests/shaders.rs`). Coverage: `Particle` / `SimulationParams` layout, tile-count invariants, 4-lane readback lifecycle, and CPU solver/conservation checks (`src/simulation/`), camera math (`src/camera.rs`), scenario seeding & flyby contrasts (`src/scenarios/`), core-signal conditioning (`src/core_signals.rs`), visual pulse bounds (`src/visual_pulse.rs`), auto-replay cycling (`src/auto_replay.rs`), the generative music engine (`src/music/`), deterministic arrangement (`src/arrangement.rs`), and offline mastering DSP (`src/mastering.rs`).
 - For GPU compute validation and profiling without a browser, run `cargo run --release --example headless -- --backend compare --strict`.
 
 ## Commits
