@@ -157,7 +157,7 @@ impl Scenario {
         )
     }
 
-    /// As [`generate`], with explicit gas/bulge fractions and composed-piece length.
+    /// As [`Self::generate`], with explicit gas/bulge fractions and composed-piece length.
     pub fn generate_with(
         self,
         count: u32,

@@ -1,13 +1,6 @@
 # Galacto
 
-**Controls → Privacy** and the article footers share a browser preference for feature counts, visits and load times. Cloudflare Web Analytics loads only on eligible production pages after an eight-second delay. Withdrawal cancels pending reports and blocks late visit reports for the current page. When privacy signals or storage block counts, the panel explains why instead of offering a switch.
-On the production site, a launch counts eight seconds after the first successful frame.
-Scenario selections, committed control changes and audio starts count separately.
-The same-origin endpoint accepts only fixed action names for the private Antenna dashboard,
-not identifiers, seeds or settings. Counts default on unless opted out or blocked by browser
-privacy preferences. Run `node --test scripts/usage.test.mjs` to check the endpoint.
-
-A GPU-accelerated **self-gravitating N-body** galaxy sandbox: 16,384 bodies by default (adjustable up to 10×) where every body pulls on every other. Switch between spiral disks, galaxy collisions, and an M51-style flyby; tune Toomre Q, gas, bulge mass, speed, gravity, and the dark-matter halo; and hear a synthesized soundscape driven by the simulation. Written in **Rust**, compiled to **WebAssembly**, and rendered with **WebGPU** — it runs entirely in the browser.
+A GPU-accelerated **self-gravitating N-body** galaxy sandbox: 16,384 bodies by default (adjustable up to 10×) where every body pulls on every other. Switch between spiral disks, galaxy collisions, and prograde/retrograde/polar/twin M51-style tidal flybys; tune Toomre Q, gas, bulge mass, speed, gravity, and the dark-matter halo; and hear a synthesized soundscape driven by the simulation. Written in **Rust**, compiled to **WebAssembly**, and rendered with **WebGPU** — it runs entirely in the browser.
 
 **Live:** [galacto.org](https://galacto.org/) — needs a [WebGPU-capable browser](#browser-support).
 
@@ -17,7 +10,8 @@ A GPU-accelerated **self-gravitating N-body** galaxy sandbox: 16,384 bodies by d
 
 - **GPU compute physics** — the all-pairs gravity for every body runs in a WebGPU compute shader (workgroup-tiled); the CPU never touches per-body state.
 - **Self-gravity N-body** — every body attracts every other, so structure forms for real rather than being scripted.
-- **Selectable scenarios** — a dropdown switches the initial conditions: a **spiral disk** that grows arms, plus six multi-galaxy setups — **merger**, **head-on collision**, **retrograde merger**, **minor merger** (a shredded satellite), a **three-galaxy group**, and a **grand-design (M51)** flyby whose companion tidally draws out a bridge and two-armed structure.
+- **Selectable scenarios** — a dropdown switches the initial conditions: a **spiral disk** that grows arms, five multi-galaxy collisions (**merger**, **head-on collision**, **retrograde merger**, **minor merger**, **three-galaxy group**), and four M51-style tidal flybys — **grand-design (M51)**, **retrograde flyby**, **polar flyby**, and **twin flyby**.
+- **Auto-replay demo mode** — an optional switch for unattended displays that smoothly fades out, re-seeds the active scenario before the disk heats indefinitely, and fades back in.
 - **Adjustable body count** — a slider sets the number of bodies (16,384 by default, up to 10×), re-seeding the scenario at the new resolution. Per-body mass scales as 1/N, so more bodies refine the *same* galaxy rather than piling on mass. The top end is heavy — gravity is all-pairs O(N²), so high counts automatically cap simulation speed to keep the browser responsive.
 - **Live physics knobs** — gravity strength, dark-matter halo strength and **size** (scale radius), and star size adjust the *running* simulation in real time (no restart); the galaxy collapses, disperses, or recolours as you drag, and the rotation curve reshapes with it. A **?** by every control explains what it does.
 - **Galaxy-structure knobs** — beyond stability (Toomre Q), set how much of the disk is cold **gas** (the blue, star-forming arm component) and the **bulge** mass fraction (sweeping from disk-dominated late types to bulge-dominated early types). Both re-seed the galaxy.
@@ -25,7 +19,7 @@ A GPU-accelerated **self-gravitating N-body** galaxy sandbox: 16,384 bodies by d
 - **Live rotation curve** — an optional overlay plots the circular speed _v(r)_ in physical units (km/s vs kpc), decomposed into disk + bulge + dark-matter halo. The flat outer curve held up by the halo is the classic observational clue behind dark matter — drag the **Halo** or **Gravity** sliders and watch it respond. A clock shows the elapsed simulated time (the run is calibrated so one length unit ≈ 0.1 kpc and the default halo flattens at ~220 km/s).
 - **Toomre Q (disk stability)** — the disk slider is the actual **Toomre stability parameter**: the radial velocity dispersion is set per-radius from Q (σ_R = Q·3.36GΣ/κ). Q≲1 fragments into clumps, Q≈1–2 swing-amplifies into spiral arms, Q≫2 stays a smooth smear — the textbook stability sequence, live. It's a seed-time property, so it's *staged* and applied on **Restart**.
 - **Rust → WebAssembly** — the core compiles to WASM for near-native speed.
-- **Generative soundscape** — starts on the first interaction and is fully synthesized with Web Audio (no samples). A pure Rust music engine maps camera state, controls, and a tiny GPU core-statistics readback into a calm cosmic-ambient bed: drone, sub-bass, starfield, reverb, delay, shimmer, and sparse notes. See [The Sound of Galacto](https://galacto.org/audio) for the research and design line.
+- **Generative soundscape & subtle visual pulse** — starts on the first interaction and is fully synthesized with Web Audio (no samples). A pure Rust music engine maps camera state, controls, and a tiny four-lane GPU core-statistics readback (central mass, radial flux, radial churn, and z-axis angular momentum) into a calm cosmic-ambient bed: drone, sub-bass, starfield, reverb, delay, shimmer, and sparse notes, with note onsets and pad energy driving a restrained exposure/bloom breath. See [The Sound of Galacto](https://galacto.org/audio) for the research and design line.
 - **Interactive 3D camera** — orbit, zoom, pause, and reset, with mouse, keyboard, and touch.
 - **Adjustable speed** — an on-screen slider scales the simulation from slow-motion up to 8× so the structure develops in seconds, with the fixed timestep keeping the physics frame-rate-independent; very high body counts cap the effective speed for stability.
 - **Collapsible controls** — the control panel folds away to a small ⚙ button so it stays out of the view.
@@ -53,7 +47,8 @@ visuals and scenario defaults. No controller assets enter the public PWA shell.
 | **Mouse wheel**      | Zoom in and out                     |
 | **Spacebar**         | Pause / resume the simulation       |
 | **R**                | Reset the camera                    |
-| **Scenario dropdown**| Choose the setup (spiral disk; a merger / head-on / retrograde / minor / group collision; or the grand-design M51 flyby) — re-seeds |
+| **Scenario dropdown**| Choose the setup (spiral disk; merger / head-on / retrograde / minor / group collisions; or grand-design M51 / retrograde / polar / twin tidal flybys) — re-seeds |
+| **Auto-replay toggle**| Smoothly fades and re-seeds the current scenario before the disk heats indefinitely (for unattended displays) |
 | **Bodies slider**    | Number of bodies (default 16,384, up to 10×) — re-seeds; high counts cap speed because gravity is all-pairs O(N²) |
 | **Speed slider**     | Scale simulation speed (0.25×–8×) — live; reads out as Myr of simulated time per real second, with high-count caps shown as “max” |
 | **Toomre Q slider** | Disk stability — the Toomre Q parameter (0.5–3.0): ≲1 clumps, ~1–2 spirals, ≫2 smooth; staged, applied on **Restart** |
@@ -95,7 +90,8 @@ npm run dev     # builds, then serves on http://localhost:8000
 
 ### Project Structure
 
-- `src/` — Rust engine modules, with the WGSL shaders in `src/shaders/`
+- `src/` — Rust engine modules (`app`, `simulation/`, `scenarios/`, `audio/`, `music`, `arrangement`, `mastering`, `postprocess`, `camera`, `input`, etc.), with the WGSL shaders in `src/shaders/`
+- `examples/` — native headless validation and profiling harness (`examples/headless.rs`)
 - `static/` — frontend assets (`index.html`, `styles.css`, `favicon.svg`, `_headers`)
 - `docs/` — architecture writeup and diagrams
 - `scripts/` — build assembly/checks, local serving, smoke testing, diagrams, and production capture
@@ -122,6 +118,7 @@ See [ARCHITECTURE § Repo Layout](docs/ARCHITECTURE.md#repo-layout) for the per-
 | `npm run smoke`         | Browser-smoke the built site from `dist/`        |
 | `npm run smoke:live`    | Browser-smoke the deployed site                  |
 | `npm run audit`         | Run npm and RustSec dependency advisory checks   |
+| `cargo run --release --example headless -- --backend compare --strict` | Run the native headless CPU vs. `wgpu` solver validation and profiling harness |
 | `npm run diagrams`      | Render the architecture diagrams (needs Graphviz)|
 
 A pre-commit hook runs the fast Rust gate — `fmt` / `clippy` / `test` / wasm `check` — and CI adds JavaScript syntax, dependency advisory, verified-build, and browser-smoke checks on every push to `main`. Deployment is separate: run the **CI/CD** workflow manually with **deploy** enabled after approval; ordinary pushes only check the build. See [AGENTS § Verification](AGENTS.md#verification) for the exact commands.
@@ -176,6 +173,12 @@ For contributors:
 - [Video production](docs/VIDEO_PRODUCTION.md) — current one-command render workflow
 - [Backlog](BACKLOG.md) — ordered next work and known constraints
 - [Agent Notes](AGENTS.md) — workflow, verification, and architecture rules for agents
+
+## Privacy & Usage Counts
+
+**Controls → Privacy** and the article footers share a browser preference for feature counts, visits, and load times. Cloudflare Web Analytics loads only on eligible production pages after an eight-second delay. Withdrawal cancels pending reports and blocks late visit reports for the current page. When privacy signals or storage block counts, the panel explains why instead of offering a switch.
+
+On the production site, a launch counts eight seconds after the first successful frame. Scenario selections, committed control changes, and audio starts count separately. The same-origin endpoint accepts only fixed action names for the private Antenna dashboard — never identifiers, seeds, or settings. Counts default on unless opted out or blocked by browser privacy preferences. Run `node --test scripts/usage.test.mjs` to check the endpoint.
 
 ## Browser Support
 

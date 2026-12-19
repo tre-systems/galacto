@@ -1,8 +1,5 @@
-use cgmath::{perspective, Deg, EuclideanSpace, Matrix4, Point3, Vector3};
+//! Orbit camera and cinematic autopilot — pure Rust, zero external math crates.
 
-// Cinematic autopilot tuning at 1.0× speed — the page's autopilot slider scales
-// these rates. A slow orbit, a gentle glide in and out, and a slow nod, all eased
-// so switching the mode on or off never snaps the view.
 const AUTOPILOT_SPIN: f32 = 0.05; // rad/s at 1.0× — ~125 s per revolution
 const AUTOPILOT_ZOOM_MID: f32 = 0.7; // centre scale (matches the default view)
 const AUTOPILOT_ZOOM_AMP: f32 = 0.55; // log-amplitude of the in/out glide
@@ -11,10 +8,45 @@ const AUTOPILOT_NOD_AMP: f32 = 0.35; // rad — gentle tilt either side of face-
 const AUTOPILOT_NOD_RATE: f32 = 0.07; // rad/s — ~90 s nod cycle
 const AUTOPILOT_EASE_TAU: f32 = 1.5; // s — how gently scale/tilt chase their targets
 
-/// Frame-rate-independent exponential ease of `current` toward `target` (time
-/// constant `tau` seconds), so the autopilot glides regardless of frame rate.
+const FOVY_RAD: f32 = std::f32::consts::FRAC_PI_4; // 45°
+const NEAR_PLANE: f32 = 0.1;
+const FAR_PLANE: f32 = 10_000_000.0;
+
+/// Frame-rate-independent exponential ease of `current` toward `target`.
 fn ease(current: f32, target: f32, dt: f32, tau: f32) -> f32 {
     current + (target - current) * (1.0 - (-dt / tau.max(1e-3)).exp())
+}
+
+fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn normalize(v: [f32; 3]) -> [f32; 3] {
+    let len = dot(v, v).sqrt().max(1e-12);
+    [v[0] / len, v[1] / len, v[2] / len]
+}
+
+/// Multiply two column-major 4×4 matrices (`a * b`).
+fn mul_mat4(a: &[f32; 16], b: &[f32; 16]) -> [f32; 16] {
+    let mut out = [0.0_f32; 16];
+    for col in 0..4 {
+        for row in 0..4 {
+            let mut sum = 0.0;
+            for k in 0..4 {
+                sum += a[k * 4 + row] * b[col * 4 + k];
+            }
+            out[col * 4 + row] = sum;
+        }
+    }
+    out
 }
 
 pub struct Camera {
@@ -42,22 +74,14 @@ impl Camera {
 
     pub fn rotate(&mut self, delta_x: f32, delta_y: f32) {
         self.rotation_y += delta_x;
-        self.rotation_x += delta_y;
-        self.rotation_x = self.rotation_x.clamp(-1.5, 1.5);
+        self.rotation_x = (self.rotation_x + delta_y).clamp(-1.5, 1.5);
     }
 
     pub fn zoom(&mut self, delta: f32) {
-        // `delta` is the raw wheel/pinch delta, which varies wildly by device (a
-        // few units on some mice, ~100+ on others). Map it through a bounded
-        // exponential step: the bound stops big-delta mice from overshooting or
-        // inverting the scale, and the coefficient keeps low-delta devices from
-        // needing dozens of notches to cross the (now wide) zoom range. ~4-6
-        // notches span the full range either way.
+        // Map raw wheel/pinch deltas through a bounded exponential step so mice
+        // and trackpads feel consistent without inverting or overshooting.
         let step = (delta * 0.1).clamp(-0.8, 0.8);
-        self.scale *= step.exp();
-        // Min 0.001 (distance 800000) pulls right back to a wide field of view
-        // for watching the whole debris cloud disperse; max 5.0 zooms into a core.
-        self.scale = self.scale.clamp(0.001, 5.0);
+        self.scale = (self.scale * step.exp()).clamp(0.001, 5.0);
     }
 
     pub fn reset(&mut self) {
@@ -66,56 +90,82 @@ impl Camera {
         self.rotation_y = 0.0;
     }
 
-    /// One frame of the cinematic autopilot: a slow continuous orbit, a gentle
-    /// glide in and out, and a slow nod, eased toward their targets so toggling the
-    /// mode never snaps the view. `dt` is the frame delta (seconds), `t` the
-    /// speed-scaled phase clock (seconds), and `speed` the slider's rate multiplier.
+    /// One frame of the cinematic autopilot: slow orbit, gentle zoom glide, and
+    /// soft tilt nod, eased toward targets so toggling never snaps the view.
     pub fn autopilot_step(&mut self, dt: f32, t: f32, speed: f32) {
-        // Orbit: incremental at the scaled rate, so it carries on from wherever the
-        // camera is and a speed change never jumps it.
         self.rotation_y += AUTOPILOT_SPIN * speed * dt;
-        // Glide the zoom around a comfortable mid scale (multiplicative, so it feels
-        // even across the wide range), easing toward the slowly-moving target.
         let target_scale =
             AUTOPILOT_ZOOM_MID * (AUTOPILOT_ZOOM_AMP * (t * AUTOPILOT_ZOOM_RATE).sin()).exp();
         self.scale = ease(self.scale, target_scale, dt, AUTOPILOT_EASE_TAU).clamp(0.001, 5.0);
-        // A slow nod on the tilt for a more three-dimensional drift.
         let target_x = AUTOPILOT_NOD_AMP * (t * AUTOPILOT_NOD_RATE + 1.3).sin();
         self.rotation_x = ease(self.rotation_x, target_x, dt, AUTOPILOT_EASE_TAU).clamp(-1.5, 1.5);
     }
 
-    /// The camera's right and up axes in world space — the basis for billboarding
-    /// a quad to face the camera (used by the halo overlay). Mirrors the look-at
-    /// basis built in `build_view_projection_matrix`.
-    pub fn billboard_basis(&self) -> ([f32; 3], [f32; 3]) {
-        use cgmath::InnerSpace;
-        let distance = 800.0 / self.scale;
-        let rot_x = cgmath::Matrix3::from_angle_x(cgmath::Rad(self.rotation_x));
-        let rot_y = cgmath::Matrix3::from_angle_y(cgmath::Rad(self.rotation_y));
-        let rotation = rot_y * rot_x;
-        let eye = rotation * Vector3::new(0.0, 0.0, distance);
-        let forward = (-eye).normalize(); // toward the origin (the camera target)
-        let right = forward.cross(Vector3::unit_y()).normalize();
-        let up = right.cross(forward).normalize();
-        (right.into(), up.into())
+    /// Orthonormal orbit basis: `(eye, right, up, forward)` looking at the origin.
+    fn orbit_frame(&self) -> ([f32; 3], [f32; 3], [f32; 3], [f32; 3]) {
+        let d = 800.0 / self.scale;
+        let (sx, cx) = self.rotation_x.sin_cos();
+        let (sy, cy) = self.rotation_y.sin_cos();
+        // rot_y * rot_x * (0, 0, d)
+        let eye = [d * cx * sy, -d * sx, d * cx * cy];
+        let forward = normalize([-eye[0], -eye[1], -eye[2]]);
+        let right = normalize(cross(forward, [0.0, 1.0, 0.0]));
+        let up = normalize(cross(right, forward));
+        (eye, right, up, forward)
     }
 
-    pub fn build_view_projection_matrix(&self) -> Matrix4<f32> {
-        let distance = 800.0 / self.scale;
+    /// The camera's right and up axes in world space for billboarding the halo overlay.
+    pub fn billboard_basis(&self) -> ([f32; 3], [f32; 3]) {
+        let (_, right, up, _) = self.orbit_frame();
+        (right, up)
+    }
 
-        let rot_x = cgmath::Matrix3::from_angle_x(cgmath::Rad(self.rotation_x));
-        let rot_y = cgmath::Matrix3::from_angle_y(cgmath::Rad(self.rotation_y));
-        let rotation = rot_y * rot_x;
+    /// Column-major right-handed view-projection matrix (`proj * look_at_rh`).
+    pub fn build_view_projection_matrix(&self) -> [f32; 16] {
+        let (eye, s, u, f) = self.orbit_frame();
+        let view = [
+            s[0],
+            u[0],
+            -f[0],
+            0.0,
+            s[1],
+            u[1],
+            -f[1],
+            0.0,
+            s[2],
+            u[2],
+            -f[2],
+            0.0,
+            -dot(eye, s),
+            -dot(eye, u),
+            dot(eye, f),
+            1.0,
+        ];
 
-        let rotated_position = rotation * Vector3::new(0.0, 0.0, distance);
-        let camera_pos = Point3::from_vec(rotated_position);
+        let aspect = self.aspect_ratio.abs().max(1e-4);
+        let focal = 1.0 / (FOVY_RAD * 0.5).tan();
+        let nf = NEAR_PLANE - FAR_PLANE;
+        // Far plane is generous (no depth buffer) so far zoom-out never clips.
+        let proj = [
+            focal / aspect,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            focal,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            (FAR_PLANE + NEAR_PLANE) / nf,
+            -1.0,
+            0.0,
+            0.0,
+            (2.0 * FAR_PLANE * NEAR_PLANE) / nf,
+            0.0,
+        ];
 
-        let view = Matrix4::look_at_rh(camera_pos, Point3::new(0.0, 0.0, 0.0), Vector3::unit_y());
-        // Far plane is generous (the rendering has no depth buffer, so there is
-        // no precision cost) so escaped stars and far zoom-out never clip.
-        let proj = perspective(Deg(45.0), self.aspect_ratio, 0.1, 10_000_000.0);
-
-        proj * view
+        mul_mat4(&proj, &view)
     }
 }
 
@@ -123,15 +173,24 @@ impl Camera {
 mod tests {
     use super::*;
 
+    fn transform_point(m: &[f32; 16], p: [f32; 3]) -> [f32; 4] {
+        [
+            m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12],
+            m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13],
+            m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14],
+            m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15],
+        ]
+    }
+
     #[test]
     fn zoom_clamps_to_range() {
         let mut c = Camera::new();
         for _ in 0..200 {
-            c.zoom(-1000.0); // zoom out hard
+            c.zoom(-1000.0);
         }
         assert!(c.scale >= 0.001 - f32::EPSILON, "scale floor not honoured");
         for _ in 0..200 {
-            c.zoom(1000.0); // zoom in hard
+            c.zoom(1000.0);
         }
         assert!(c.scale <= 5.0 + f32::EPSILON, "scale ceiling not honoured");
     }
@@ -157,18 +216,35 @@ mod tests {
     }
 
     #[test]
-    fn view_projection_is_finite() {
+    fn view_projection_is_finite_and_projects_origin_to_center() {
         let mut c = Camera::new();
         c.set_aspect_ratio(16.0 / 9.0);
-        let matrix = c.build_view_projection_matrix();
-        let m: &[f32; 16] = matrix.as_ref();
+        let m = c.build_view_projection_matrix();
         assert!(m.iter().all(|v| v.is_finite()));
+
+        let origin = transform_point(&m, [0.0, 0.0, 0.0]);
+        assert!(origin[3] > 0.0);
+        assert!((origin[0] / origin[3]).abs() < 1e-6);
+        assert!((origin[1] / origin[3]).abs() < 1e-6);
+
+        let right_pt = transform_point(&m, [100.0, 0.0, 0.0]);
+        let up_pt = transform_point(&m, [0.0, 100.0, 0.0]);
+        assert!(right_pt[0] / right_pt[3] > 0.0);
+        assert!(up_pt[1] / up_pt[3] > 0.0);
+    }
+
+    #[test]
+    fn billboard_basis_is_orthonormal() {
+        let mut c = Camera::new();
+        c.rotate(0.8, -0.5);
+        let (right, up) = c.billboard_basis();
+        assert!((dot(right, right) - 1.0).abs() < 1e-5);
+        assert!((dot(up, up) - 1.0).abs() < 1e-5);
+        assert!(dot(right, up).abs() < 1e-5);
     }
 
     #[test]
     fn autopilot_stays_bounded_and_finite() {
-        // Across the slider's whole speed range, scale and tilt stay in range and
-        // finite over ten seconds at 60 fps.
         for &speed in &[0.0_f32, 0.4, 2.0] {
             let mut c = Camera::new();
             let mut t = 0.0;

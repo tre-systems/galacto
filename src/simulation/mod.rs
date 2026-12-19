@@ -293,7 +293,6 @@ impl Simulation {
         glow: f32,
     ) {
         let matrix = camera.build_view_projection_matrix();
-        let matrix_array: &[f32; 16] = matrix.as_ref();
         let color_mode = if scenario.uses_radius_color() {
             0.0
         } else {
@@ -301,7 +300,7 @@ impl Simulation {
         };
         // mat4 (16 floats) then vec4 params (size, aspect, color_mode, glow).
         let mut data = [0f32; 20];
-        data[..16].copy_from_slice(matrix_array);
+        data[..16].copy_from_slice(&matrix);
         data[16..].copy_from_slice(&[particle_size, camera.aspect_ratio, color_mode, glow]);
         queue.write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&data));
     }

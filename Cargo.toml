@@ -34,7 +34,7 @@ web-sys = { version = "0.3", features = [
     "Touch",
     "console",
     "CssStyleDeclaration",
-    # Web Audio: the generative soundscape (src/audio.rs). All synthesized — no
+    # Web Audio: the generative soundscape (src/audio/). All synthesized — no
     # sample files — so only oscillator/filter/effect nodes are needed.
     "AudioContext",
     "AudioContextState",
@@ -59,7 +59,6 @@ web-sys = { version = "0.3", features = [
 ] }
 js-sys = "0.3"
 console_error_panic_hook = { version = "0.1", optional = true }
-cgmath = "0.18"
 bytemuck = { version = "1.0", features = ["derive"] }
 # Only a fixed-seed StdRng is used (no OS entropy), so the default thread_rng /
 # os_rng features stay off. getrandom then drops out of the compiled dependency

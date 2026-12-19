@@ -243,7 +243,7 @@
           pad without pushing into harshness:
         </p>
         <figure class="code">
-          <figcaption><span class="lang">rust</span><span class="path">src/audio.rs - the octave-up shimmer shaper, abridged</span></figcaption>
+          <figcaption><span class="lang">rust</span><span class="path">src/audio/dsp.rs - the octave-up shimmer shaper, abridged</span></figcaption>
           <pre><code><span class="c">// A 2x² − 1 transfer curve: feed it a sine and out comes its octave.</span>
 <span class="k">fn</span> <span class="f">octave_up_shaper</span>(ctx: &amp;<span class="t">BaseAudioContext</span>) -&gt; <span class="t">Option</span>&lt;<span class="t">WaveShaperNode</span>&gt; {
     <span class="k">let</span> shaper = <span class="t">WaveShaperNode</span>::<span class="f">new</span>(ctx).<span class="f">ok</span>()?;
@@ -294,7 +294,7 @@
           <figcaption>The bed's amplitude swells on a 0.1 Hz sine - the frequency of resonant slow breathing, offered as something to settle into.</figcaption>
         </figure>
         <figure class="code">
-          <figcaption><span class="lang">rust</span><span class="path">src/audio.rs - the swell, and where it is applied</span></figcaption>
+          <figcaption><span class="lang">rust</span><span class="path">src/audio/dsp.rs &amp; src/audio/graph.rs - the swell, and where it is applied</span></figcaption>
           <pre><code><span class="c">// ~0.1 Hz - six breaths a minute, near voluntary HRV-breathing resonance.</span>
 <span class="c">// A calm design cue, not a measured biofeedback loop.</span>
 <span class="k">const</span> BREATH_RATE: <span class="t">f32</span> = <span class="t">TAU</span> / <span class="t">10.0</span>;
@@ -361,7 +361,7 @@
           <em>below</em> the most sensitive band, so they stay consonant and warm:
         </p>
         <figure class="code">
-          <figcaption><span class="lang">rust</span><span class="path">src/audio.rs - the starfield, kept warm and consonant</span></figcaption>
+          <figcaption><span class="lang">rust</span><span class="path">src/audio/graph.rs - the starfield, kept warm and consonant</span></figcaption>
           <pre><code><span class="c">// Frequency multipliers for the 5 starfield voices, relative to the low pad root</span>
 <span class="c">// - octaves and fifths, so they stay consonant. The oscillators are clamped below</span>
 <span class="c">// ~2.2 kHz, keeping sustained sparkle under the most sensitive part of hearing.</span>
@@ -477,7 +477,7 @@
           one-pole filter whose cutoff falls over time does exactly that:
         </p>
         <figure class="code">
-          <figcaption><span class="lang">rust</span><span class="path">src/audio.rs - the reverb tail, darkening like a real space</span></figcaption>
+          <figcaption><span class="lang">rust</span><span class="path">src/audio/dsp.rs - the reverb tail, darkening like a real space</span></figcaption>
           <pre><code><span class="k">let mut</span> lp = <span class="t">0.0</span>;
 <span class="k">for</span> i <span class="k">in</span> <span class="t">0</span>..len {
     <span class="k">let</span> t = i <span class="k">as</span> <span class="t">f32</span> * dt;

@@ -105,7 +105,6 @@ web-sys = { version = <span class="t">"0.3"</span>, features = [
     <span class="c"># DOM, input events, and the Web Audio nodes the app uses.</span>
 ] }
 bytemuck = { version = <span class="t">"1.0"</span>, features = [<span class="t">"derive"</span>] }  <span class="c"># zero-copy GPU uploads</span>
-cgmath = <span class="t">"0.18"</span>             <span class="c"># camera math</span>
 rand = { version = <span class="t">"0.10"</span>, default-features = <span class="k">false</span>, features = [<span class="t">"std"</span>, <span class="t">"std_rng"</span>] }</code></pre>
         </figure>
         <p>
@@ -142,7 +141,7 @@ rand = { version = <span class="t">"0.10"</span>, default-features = <span class
           <code>vec4</code> makes the layout unambiguous and identical on both sides:
         </p>
         <figure class="code">
-          <figcaption><span class="lang">rust</span><span class="path">src/simulation.rs</span></figcaption>
+          <figcaption><span class="lang">rust</span><span class="path">src/simulation/types.rs</span></figcaption>
           <pre><code><span class="f">#[repr(C)]</span>
 <span class="f">#[derive(Copy, Clone, Debug, Pod, Zeroable)]</span>
 <span class="k">pub struct</span> <span class="t">Particle</span> {
@@ -164,7 +163,7 @@ rand = { version = <span class="t">"0.10"</span>, default-features = <span class
           sides, or it fails before it reaches a browser:
         </p>
         <figure class="code">
-          <figcaption><span class="lang">rust</span><span class="path">src/simulation.rs - a test that guards the layout</span></figcaption>
+          <figcaption><span class="lang">rust</span><span class="path">src/simulation/mod.rs - a test that guards the layout</span></figcaption>
           <pre><code><span class="f">#[test]</span>
 <span class="k">fn</span> <span class="f">buffer_layout_matches_wgsl</span>() {
     <span class="c">// Mirrored byte-for-byte by the structs in update.wgsl.</span>
@@ -249,7 +248,7 @@ rand = { version = <span class="t">"0.10"</span>, default-features = <span class
           all of pass <var>n</var>'s writes before pass <var>n</var>+1's reads:
         </p>
         <figure class="code">
-          <figcaption><span class="lang">rust</span><span class="path">src/simulation.rs - one drift–kick–drift step</span></figcaption>
+          <figcaption><span class="lang">rust</span><span class="path">src/simulation/mod.rs - one drift–kick–drift step</span></figcaption>
           <pre><code><span class="k">pub fn</span> <span class="f">compute_pass</span>(&amp;<span class="k">self</span>, encoder: &amp;<span class="k">mut</span> <span class="t">wgpu::CommandEncoder</span>) {
     <span class="k">self</span>.<span class="f">dispatch</span>(encoder, &amp;<span class="k">self</span>.drift_pipeline, <span class="t">"Drift Pass"</span>);  <span class="c">// x += v·dt/2</span>
     <span class="k">self</span>.<span class="f">dispatch</span>(encoder, &amp;<span class="k">self</span>.accel_pipeline, <span class="t">"Accel Pass"</span>);  <span class="c">// gravity @ midpoint</span>
@@ -302,7 +301,7 @@ rand = { version = <span class="t">"0.10"</span>, default-features = <span class
           in whole fixed steps. Refresh rate changes how many frames you see, not the size of a physics step.
         </p>
         <figure class="code">
-          <figcaption><span class="lang">rust</span><span class="path">src/lib.rs - the accumulator</span></figcaption>
+          <figcaption><span class="lang">rust</span><span class="path">src/app.rs - the accumulator</span></figcaption>
           <pre><code><span class="c">// Bank real elapsed time (clamped against a stall), scaled by the speed knob.</span>
 <span class="k">self</span>.accumulator += frame_dt.<span class="f">clamp</span>(<span class="t">0.0</span>, MAX_FRAME_DT) * <span class="k">self</span>.speed;
 

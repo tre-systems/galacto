@@ -158,7 +158,7 @@ References:
 - WebGPU floating-point work is not guaranteed bit-identical across hardware. Use
   one render machine/GPU for final masters.
 - The caption helper currently targets macOS VideoToolbox HEVC. Portability and a
-  codec flag are tracked in the [backlog](../BACKLOG.md#production-export).
+  codec flag are tracked in the [backlog](../BACKLOG.md).
 
 ## Lower-Level Commands
 
