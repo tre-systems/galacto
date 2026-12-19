@@ -3,8 +3,13 @@
 // (rgba16float) target; bloom is computed at reduced resolution and added back.
 
 const THRESHOLD: f32 = 0.8;   // brightness above which a pixel blooms
-const BLOOM_STRENGTH: f32 = 0.35;
-const EXPOSURE: f32 = 1.3;
+
+struct PostParams {
+    exposure: f32,
+    bloom_strength: f32,
+    _pad0: f32,
+    _pad1: f32,
+}
 
 struct VsOut {
     @builtin(position) pos: vec4<f32>,
@@ -14,8 +19,9 @@ struct VsOut {
 // group 0: the input being sampled (scene or a bloom buffer) + a linear sampler.
 @group(0) @binding(0) var src: texture_2d<f32>;
 @group(0) @binding(1) var samp: sampler;
-// group 1: the blurred bloom buffer (only used by the composite pass).
+// group 1: the blurred bloom buffer + composite params (composite pass only).
 @group(1) @binding(0) var bloom_src: texture_2d<f32>;
+@group(1) @binding(1) var<uniform> post_params: PostParams;
 
 @vertex
 fn fs_vert(@builtin(vertex_index) vi: u32) -> VsOut {
@@ -73,7 +79,7 @@ fn blur_v(in: VsOut) -> @location(0) vec4<f32> {
 fn composite(in: VsOut) -> @location(0) vec4<f32> {
     let scene = textureSample(src, samp, in.uv).rgb;
     let bloom = textureSample(bloom_src, samp, in.uv).rgb;
-    let hdr = scene + bloom * BLOOM_STRENGTH;
-    let mapped = vec3<f32>(1.0) - exp(-hdr * EXPOSURE);
+    let hdr = scene + bloom * post_params.bloom_strength;
+    let mapped = vec3<f32>(1.0) - exp(-hdr * post_params.exposure);
     return vec4<f32>(mapped, 1.0);
 }

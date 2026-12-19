@@ -10,8 +10,20 @@
 /// surface. `rgba16float` is a renderable, blendable, filterable WebGPU format.
 pub const HDR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
+/// Baseline composite exposure and bloom strength (matched when audio is idle).
+pub const DEFAULT_EXPOSURE: f32 = 1.3;
+pub const DEFAULT_BLOOM_STRENGTH: f32 = 0.35;
+
 /// Bloom buffers are this fraction of the scene resolution — cheaper and wider.
 const BLOOM_DIV: u32 = 4;
+
+#[repr(C)]
+#[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
+struct PostParams {
+    exposure: f32,
+    bloom_strength: f32,
+    _pad: [f32; 2],
+}
 
 /// Size-dependent views and bind groups, rebuilt on resize.
 struct Targets {
@@ -28,6 +40,7 @@ pub struct PostProcess {
     blur_layout: wgpu::BindGroupLayout,
     bloom_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
+    params_buffer: wgpu::Buffer,
     bright_pipeline: wgpu::RenderPipeline,
     blur_h_pipeline: wgpu::RenderPipeline,
     blur_v_pipeline: wgpu::RenderPipeline,
@@ -70,16 +83,28 @@ impl PostProcess {
 
         let bloom_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("Post Bloom Layout"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                    view_dimension: wgpu::TextureViewDimension::D2,
-                    multisampled: false,
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
                 },
-                count: None,
-            }],
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+            ],
         });
 
         let blur_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -137,12 +162,32 @@ impl PostProcess {
             ..Default::default()
         });
 
-        let targets = Self::make_targets(device, &blur_layout, &bloom_layout, &sampler, size);
+        let params_buffer = wgpu::util::DeviceExt::create_buffer_init(
+            device,
+            &wgpu::util::BufferInitDescriptor {
+                label: Some("Post Params Buffer"),
+                contents: bytemuck::cast_slice(&[PostParams {
+                    exposure: DEFAULT_EXPOSURE,
+                    bloom_strength: DEFAULT_BLOOM_STRENGTH,
+                    _pad: [0.0; 2],
+                }]),
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            },
+        );
+        let targets = Self::make_targets(
+            device,
+            &blur_layout,
+            &bloom_layout,
+            &sampler,
+            &params_buffer,
+            size,
+        );
 
         Self {
             blur_layout,
             bloom_layout,
             sampler,
+            params_buffer,
             bright_pipeline,
             blur_h_pipeline,
             blur_v_pipeline,
@@ -156,6 +201,7 @@ impl PostProcess {
         blur_layout: &wgpu::BindGroupLayout,
         bloom_layout: &wgpu::BindGroupLayout,
         sampler: &wgpu::Sampler,
+        params_buffer: &wgpu::Buffer,
         size: (u32, u32),
     ) -> Targets {
         let target = |w: u32, h: u32, label: &str| {
@@ -202,10 +248,16 @@ impl PostProcess {
         let bloom_a_tex_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Bloom A Texture BG"),
             layout: bloom_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::TextureView(&bloom_a_view),
-            }],
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&bloom_a_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: params_buffer.as_entire_binding(),
+                },
+            ],
         });
 
         Targets {
@@ -225,8 +277,20 @@ impl PostProcess {
             &self.blur_layout,
             &self.bloom_layout,
             &self.sampler,
+            &self.params_buffer,
             size,
         );
+    }
+
+    /// Update the composite exposure and bloom strength (e.g. subtle audio pulse
+    /// and auto-replay fade).
+    pub fn set_params(&self, queue: &wgpu::Queue, exposure: f32, bloom_strength: f32) {
+        let params = PostParams {
+            exposure: exposure.max(0.0),
+            bloom_strength: bloom_strength.max(0.0),
+            _pad: [0.0; 2],
+        };
+        queue.write_buffer(&self.params_buffer, 0, bytemuck::cast_slice(&[params]));
     }
 
     /// The HDR target the particle pass renders into.

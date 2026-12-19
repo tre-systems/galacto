@@ -13,6 +13,9 @@ const actions = new Set([
   "scenario_minor",
   "scenario_group",
   "scenario_m51",
+  "scenario_retrograde_flyby",
+  "scenario_polar_flyby",
+  "scenario_twin_flyby",
 ]);
 
 // The action is a fixed category, never a seed, URL or user-supplied label.

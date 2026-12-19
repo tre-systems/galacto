@@ -127,6 +127,9 @@
             <option value="4">Minor merger</option>
             <option value="5">Galaxy group</option>
             <option value="6" selected>Grand-design (M51)</option>
+            <option value="8">Retrograde flyby</option>
+            <option value="9">Polar flyby</option>
+            <option value="10">Twin flyby</option>
           </select>
           <button
             id="restart-btn"
@@ -157,6 +160,16 @@
             step="1"
             aria-label="Autopilot speed"
             title="Autopilot camera speed"
+          />
+        </div>
+        <div class="control">
+          <label for="auto-replay-toggle">Auto-replay</label>
+          <input
+            id="auto-replay-toggle"
+            type="checkbox"
+            class="switch"
+            role="switch"
+            title="Smoothly fade and re-seed before the disk heats indefinitely - useful for unattended displays."
           />
         </div>
         <div class="control">

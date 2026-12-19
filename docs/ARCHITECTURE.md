@@ -1,6 +1,6 @@
 # galacto — Architecture
 
-> Scope: how the code is organized and how one rendered frame is produced. The codebase is compact — 14 Rust modules and 4 WGSL shaders — but it is GPU-first: all physics runs in compute shaders and never touches the CPU.
+> Scope: how the code is organized and how one rendered frame is produced. The codebase is organized into small single-purpose Rust modules and 4 WGSL shaders, and it is GPU-first: all physics runs in compute shaders and never touches the CPU.
 
 ![System overview](diagrams/system-overview.png)
 
@@ -24,25 +24,45 @@ The toolchain is plain `stable` (`rust-toolchain.toml`) — no nightly, no `buil
 
 ```
 src/
-├── lib.rs               # WASM entry: AppState composition root + rAF loop
+├── lib.rs               # WASM boundary: #[wasm_bindgen] exports + rAF bootstrap
+├── app.rs               # AppState composition root: update/audio/render loop + setters
+├── core_signals.rs      # Pure slew-limited core-dynamics conditioning (mass, flux, churn, coherence, spin)
+├── visual_pulse.rs      # Pure bounded audio-reactive exposure/bloom envelope
+├── auto_replay.rs       # Pure unattended display fade + re-seed state machine
+├── export_wav.rs        # Offline WAV export packaging for composed arrangements
 ├── graphics.rs          # WebGPU init: instance → adapter → device/queue → surface
-├── simulation.rs        # Buffers, pipelines, bind groups, compute/render passes, core-stat reduction
-├── scenarios.rs         # Scenario (spiral disk, multi-galaxy collisions, M51 flyby): initial conditions + shared disk seeding
+├── simulation/
+│   ├── mod.rs           # Simulation orchestration (compute/render passes, halo overlay, readback)
+│   ├── types.rs         # Solver constants, POD Rust↔WGSL structs, CoreStats, HaloKind, Reseed
+│   ├── resources.rs     # Buffers, shaders, bind-group layouts, compute/render pipelines
+│   ├── readback.rs      # Async readback lifecycle + four-lane partial summation
+│   └── reference.rs     # Native/test CPU mirror of update.wgsl + diagnostics (excluded from WASM)
+├── scenarios/
+│   ├── mod.rs           # Scenario enum (spiral, mergers, M51/retrograde/polar/twin flybys)
+│   ├── disk.rs          # Exponential spiral disk, bulge, halo balance, Toomre Q dispersion
+│   ├── galaxies.rs      # Compact self-bound galaxy seeding + multi-galaxy collisions
+│   ├── flyby.rs         # Grand-design (M51), retrograde, polar, twin, and composed flybys
+│   └── tests.rs         # Scenario seeding and physical-contrast unit tests
 ├── camera.rs            # Orbit camera: scale + rotation → view-projection matrix
 ├── input.rs             # Mouse / wheel / touch (pinch) / keyboard → camera; pause + reset
 ├── music.rs             # Pure generative engine: GalaxyState → pad + texture + note events
-├── audio.rs             # Web Audio graph + scheduler (live), plus the offline render for export
+├── audio/
+│   ├── mod.rs           # Live AudioEngine scheduler + offline render_offline + pulse telemetry
+│   ├── graph.rs         # Shared Web Audio node Graph (live + offline)
+│   └── dsp.rs           # Web Audio node builders, procedural IR/noise, LFO helpers
 ├── mastering.rs         # Pure mastering/analysis DSP: LUFS, true-peak limit, 24-bit WAV
 ├── arrangement.rs       # Pure deterministic cinematic arc → drives visuals + audio for a composed piece
 ├── utils.rs             # set_panic_hook, console_log! macro
 ├── error.rs             # AppError — the core's domain error (no JsValue)
-├── postprocess.rs       # HDR scene target + bloom (bright-pass, blur, tonemap composite)
+├── postprocess.rs       # HDR scene target + bloom + PostParams uniform (pulse/replay fade)
 ├── units.rs             # Display-only physical units: kpc, km/s, Myr
 └── shaders/
-    ├── update.wgsl      # Compute: tiled all-pairs self-gravity + leapfrog integration
+    ├── update.wgsl      # Compute: tiled all-pairs self-gravity + leapfrog + 4-lane reduce_core
     ├── render.wgsl      # Billboard vertex + radial-glow fragment (additive)
     ├── halo.wgsl        # Dark-matter halo overlay billboard
-    └── post.wgsl        # Fullscreen bright-pass, separable blur, tonemap composite
+    └── post.wgsl        # Fullscreen bright-pass, separable blur, uniform-driven tonemap composite
+examples/
+└── headless.rs          # Native CPU / headless wgpu / compare validation and profiling runner
 static/                  # Frontend: index.html, app.js, styles.css, favicon.svg, _headers
 pkg/                     # raw wasm-pack output (git-ignored)
 dist/                    # verified deploy root assembled from static/ + pkg/ (git-ignored)
@@ -141,7 +161,7 @@ production readbacks without injecting failures.
 | Params buffer     | `SimulationParams { dt, g, softening, particle_count, halo_v0², halo_rc², halo_kind, has_gas }` | `UNIFORM \| COPY_DST` |
 | Camera buffer     | view-projection matrix + billboard size / aspect / colour-mode / glow (80 B) | `UNIFORM \| COPY_DST`              |
 | Halo viz buffer   | dark-matter halo overlay uniform — camera right/up, colour+intensity, radius (64 B) | `UNIFORM \| COPY_DST` |
-| Reductions buffer | `MAX_WORKGROUPS × vec4<f32>` core-statistics partials (one per workgroup), for the audio | `STORAGE \| COPY_SRC` |
+| Reductions buffer | `MAX_WORKGROUPS × vec4<f32>` core-statistics partials (mass, flux, churn, z-angular-momentum; one per workgroup), for the audio | `STORAGE \| COPY_SRC` |
 | Reduction staging | mappable copy of the reductions buffer, the active `count`'s prefix read back asynchronously | `COPY_DST \| MAP_READ` |
 
 - **Compute bind group** (`@compute` visibility), shared by all four compute pipelines: binding 0 = particle buffer as `storage, read_write`; binding 1 = params as `uniform`; binding 2 = accel buffer as `storage, read_write`; binding 3 = reductions buffer as `storage, read_write`. `compute_accel` reads particles and writes accel; the leapfrog `drift_half` / `kick_drift_half` kernels advance particles in place (the kick reading accel); `reduce_core` reads particles and writes the reductions partials (binding 3 is unused by the other three kernels — a shader may bind a subset of the layout).
@@ -180,7 +200,7 @@ The pipeline uses `TriangleStrip` topology with **additive** blending and **no d
 
 ## Post-processing
 
-`src/postprocess.rs` (`src/shaders/post.wgsl`) turns the HDR scene into the final image with a bloom chain, each step a fullscreen pass: a **bright-pass** that box-downsamples to quarter resolution and keeps pixels above a threshold; a **separable Gaussian blur** (horizontal then vertical) on the reduced-resolution bloom buffers; and a **composite** that adds the blurred bloom back to the scene, applies an exposure tonemap (`1 − e^(−c·hdr)`), and writes the swapchain. The scene and bloom targets are rebuilt on resize.
+`src/postprocess.rs` (`src/shaders/post.wgsl`) turns the HDR scene into the final image with a bloom chain, each step a fullscreen pass: a **bright-pass** that box-downsamples to quarter resolution and keeps pixels above a threshold; a **separable Gaussian blur** (horizontal then vertical) on the reduced-resolution bloom buffers; and a **composite** that adds the blurred bloom back to the scene, applies an exposure tonemap (`1 − e^(−c·hdr)`), and writes the swapchain. Composite exposure and bloom strength live in a 16-byte `PostParams` uniform (`@group(1) @binding(1)`), defaulting to `1.3` / `0.35`, modulated gently by `VisualPulse` (subtle onset/pad breath when audio is active) and faded smoothly during unattended `AutoReplay` re-seeds. The scene and bloom targets are rebuilt on resize.
 
 ## Camera & Input
 
@@ -240,6 +260,7 @@ in isolated browsers without opening the owner's controller.
 - **No CPU physics.** All per-body work is on the GPU; the CPU only sets `dt`, the camera, and pause/speed state. Per-body data is never read back — only a tiny core-statistics aggregate, asynchronously and throttled, to drive the audio.
 - **No threads.** The WASM is single-threaded — no `rayon`, no `SharedArrayBuffer`. It therefore needs **no** cross-origin-isolation (COOP/COEP) headers. The `_headers` file sets no-cache revalidation plus the site's CSP and other browser-safety headers; the JS glue is cache-busted via `?v=`.
 - **No force approximation (yet).** Gravity is the exact all-pairs sum, `O(N²)`. That is what keeps the default body count near ~16k for interactive speed — the body-count slider goes to 10×, but at the top end the ~100× work makes it heavy on most GPUs; a Barnes-Hut tree or particle-mesh/FFT solver would scale to far more bodies cheaply but is a much larger change (see the [backlog](../BACKLOG.md)).
+- **Headless reference harness (native only).** `examples/headless.rs` runs the exact `src/shaders/update.wgsl` kernels natively on `wgpu`, the matching pure-Rust reference solver (`src/simulation/reference.rs`), or both side-by-side (`--backend compare`) with fixed-seed scenarios, reporting total energy, angular momentum, half-mass radius, velocity dispersion, `reduce_core` agreement, and step timings. Production buffers remain strictly GPU-resident; only the standalone example maps particle state for validation.
 - **No fluid solver or live halo response.** The disk's gas component is a velocity-damping ("sticky gas") stand-in: it dissipates non-circular motion to stay cold and gather into the arms, but has no pressure, no shocks, and no real star formation. Likewise the merger dynamical friction is the analytic Chandrasekhar drag rather than friction emerging from halo particles (the halo is a static background). These are deliberate simplifications of the current model.
 - **No WebGL fallback.** The renderer targets WebGPU; `index.html` checks for it up front and shows a "WebGPU not supported" message rather than degrading.
-- **One-way audio coupling.** The soundscape is driven by the visuals — including the bodies' actual GPU-side core dynamics, via the `reduce_core` readback — but the visuals are not (yet) driven by the audio. That reverse direction is in the [backlog](../BACKLOG.md).
+- **One-way audio coupling with a restrained visual pulse.** The soundscape is driven by the visuals — including the bodies' GPU-side core dynamics (central mass, signed radial flux, radial churn, coherence, and net z-axis angular momentum) via the four-lane `reduce_core` readback — and feeds back only a tiny, bounded, slew-limited bloom/exposure breath (`VisualPulse` → `PostParams`) that never touches particle state or geometry.

@@ -131,6 +131,10 @@ pub struct GalaxyState {
     /// Core churn (0..1): how fast central matter is moving radially. The main
     /// driver of note density and shimmer.
     pub core_activity: f32,
+    /// Net core z-axis angular momentum (-1 retrograde .. +1 prograde): emergent
+    /// swirl from `reduce_core`'s fourth aggregate lane. Gently colours shimmer,
+    /// echo tail, brightness, and stereo drift without overpowering the mix.
+    pub core_spin: f32,
     /// Gas fraction, 0..1 (the gas slider): more cold gas brightens and airs out
     /// the pad, echoing the blue arms it draws on screen.
     pub gas: f32,
@@ -209,6 +213,29 @@ fn character(scenario: Scenario) -> Character {
             activity: 0.8,
             brightness: 0.82,
         },
+        // Additional tidal flyby variants keep the calm Lydian/Dorian palette with
+        // subtly distinct roots and voicings.
+        Scenario::RetrogradeFlyby => Character {
+            scale: DORIAN,
+            root_midi: 49.0,
+            drone: [0.0, 7.0, 14.0],
+            activity: 0.85,
+            brightness: 0.68,
+        },
+        Scenario::PolarFlyby => Character {
+            scale: LYDIAN,
+            root_midi: 52.0,
+            drone: [0.0, 7.0, 14.0],
+            activity: 0.82,
+            brightness: 0.86,
+        },
+        Scenario::TwinFlyby => Character {
+            scale: PENTATONIC_MAJOR,
+            root_midi: 52.0,
+            drone: [0.0, 7.0, 16.0],
+            activity: 0.84,
+            brightness: 0.88,
+        },
         // The collisions: darker modes, busier, more tension in the pad.
         Scenario::Merger | Scenario::Group => Character {
             scale: DORIAN,
@@ -284,6 +311,7 @@ impl MusicEngine {
         // star size, gas, core churn, disk instability, and an extra lift while the
         // core collapses inward. These slider paths are intentionally broad enough
         // to be audible on phone speakers.
+        let swirl = state.core_spin.abs().clamp(0.0, 1.0);
         let octaves = c.brightness
             + state.zoom
             + state.glow * 0.65
@@ -291,7 +319,8 @@ impl MusicEngine {
             + state.gas * 0.50
             + state.core_activity * 0.65
             + (1.0 - state.stability) * 0.18
-            + inflow * 0.45;
+            + inflow * 0.45
+            + swirl * 0.18;
         // Ceiling held below the presence-band danger zone so the whole mix keeps a
         // gentle downward (brown-ish) tilt and never goes bright-flat on top.
         let cutoff_hz = (200.0 * 2.0_f32.powf(octaves)).clamp(150.0, 5000.0);
@@ -370,11 +399,13 @@ impl MusicEngine {
         // Octave-up shimmer into the reverb — the cosmic sheen. Reverb-diffused (never
         // a dry tone) and kept gentle so it adds air without sharpness. Opens with glow
         // and gas (the bright blue arms), a close view, and a collapsing core.
+        let swirl = state.core_spin.abs().clamp(0.0, 1.0);
         let shimmer_gain = (0.015
             + 0.105 * state.glow
             + 0.045 * state.gas
             + 0.035 * state.zoom
             + 0.045 * inflow
+            + 0.025 * swirl
             + 0.015 * lfo_b)
             .clamp(0.0, 0.17);
 
@@ -397,7 +428,8 @@ impl MusicEngine {
             (0.15 + 0.22 * state.motion + 0.12 * state.speed + 0.07 * state.glow + 0.06 * lfo_a)
                 .clamp(0.0, 0.62);
         let delay_feedback =
-            (0.38 + 0.22 * state.motion + 0.08 * state.halo + 0.05 * state.speed).clamp(0.0, 0.74);
+            (0.38 + 0.22 * state.motion + 0.08 * state.halo + 0.05 * state.speed + 0.07 * swirl)
+                .clamp(0.0, 0.74);
 
         // Brown-noise rumble bed: a warm, low background presence that breathes with
         // the core's churn and its own LFO, lifted by the gas fraction but capped so
@@ -491,8 +523,9 @@ impl MusicEngine {
         // Long, sustained notes that fade in and out gently — soft, legato tones are
         // calming; short plucks are not. Slower sims breathe with even longer notes.
         let mut duration = 2.6 + 3.2 * (1.0 - state.speed) + self.rng.random_range(0.0_f32..1.6);
-        let mut pan =
-            (self.rng.random_range(-1.0_f32..1.0) * (0.35 + 0.5 * state.motion)).clamp(-0.9, 0.9);
+        let mut pan = (self.rng.random_range(-1.0_f32..1.0) * (0.35 + 0.5 * state.motion)
+            + 0.15 * state.core_spin.clamp(-1.0, 1.0))
+        .clamp(-0.9, 0.9);
         let waveform = if self.step.is_multiple_of(4) {
             Waveform::Triangle
         } else {
@@ -540,6 +573,7 @@ mod tests {
             // Tie the test "activity" knob to the core, the primary density driver,
             // so the existing density/determinism tests exercise it.
             core_activity: intensity,
+            core_spin: 0.0,
             gas: 0.3,
             bulge: 0.2,
             richness: 0.3,
@@ -643,15 +677,7 @@ mod tests {
     #[test]
     fn drone_is_well_formed_for_every_scenario() {
         let eng = MusicEngine::new(0);
-        for s in [
-            Scenario::Spiral,
-            Scenario::Merger,
-            Scenario::HeadOn,
-            Scenario::Retrograde,
-            Scenario::MinorMerger,
-            Scenario::Group,
-            Scenario::GrandDesign,
-        ] {
+        for s in Scenario::ALL {
             let mut gs = state(0.5, 0.5, false);
             gs.scenario = s;
             let d = eng.drone(&gs);
@@ -828,6 +854,28 @@ mod tests {
                 "step {dt} out of the calm range at speed {speed}"
             );
         }
+    }
+
+    #[test]
+    fn core_spin_subtly_shapes_swirl_texture_and_brightness() {
+        let eng = MusicEngine::new(0);
+        let mut calm = state(0.4, 0.0, false);
+        calm.core_spin = 0.0;
+        let mut spinning = calm;
+        spinning.core_spin = 0.9;
+        let mut retro = calm;
+        retro.core_spin = -0.9;
+
+        assert!(eng.drone(&spinning).cutoff_hz > eng.drone(&calm).cutoff_hz);
+        assert!(
+            eng.texture(&spinning, 0.5, 0.5).shimmer_gain
+                > eng.texture(&calm, 0.5, 0.5).shimmer_gain
+        );
+        assert!(
+            eng.texture(&spinning, 0.5, 0.5).delay_feedback
+                > eng.texture(&calm, 0.5, 0.5).delay_feedback
+        );
+        assert!((eng.drone(&spinning).cutoff_hz - eng.drone(&retro).cutoff_hz).abs() < 1e-3);
     }
 
     #[test]

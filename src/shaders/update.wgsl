@@ -34,8 +34,9 @@ struct Params {
 @group(0) @binding(2) var<storage, read_write> accel: array<vec4<f32>>;
 // One vec4 per workgroup of partial sums for the core-statistics reduction
 // (`reduce_core`): x = windowed mass, y = windowed mass·radial-velocity (signed
-// flux, + outward), z = windowed mass·|radial velocity|. Summed on the CPU after
-// an async readback to drive the audio — the sim itself never reads it.
+// flux, + outward), z = windowed mass·|radial velocity|, w = windowed
+// mass·specific z-angular-momentum (x·vy - y·vx). Summed on the CPU after an
+// async readback to drive the audio — the sim itself never reads it.
 @group(0) @binding(3) var<storage, read_write> reductions: array<vec4<f32>>;
 
 // Tile size == workgroup size. `particle_count` must be a multiple of TILE so
@@ -207,13 +208,14 @@ const CORE_R: f32 = 60.0;
 var<workgroup> sh_mass: array<f32, 256>;
 var<workgroup> sh_flux: array<f32, 256>;
 var<workgroup> sh_act: array<f32, 256>;
+var<workgroup> sh_spin: array<f32, 256>;
 
 // Core-statistics reduction: per workgroup, sum each body's window-weighted mass,
-// signed radial flux, and radial speed into shared memory, then write the
-// workgroup's partial sums to `reductions[workgroup]`. The CPU sums the (few)
-// partials after an async readback and maps them to sound — how much mass sits at
-// the centre and how fast it is moving in or out. It runs after simulation writes
-// and reads bodies only, so there is no particle-write hazard.
+// signed radial flux, radial speed, and z-axis angular momentum into shared
+// memory, then write the workgroup's partial sums to `reductions[workgroup]`.
+// The CPU sums the (few) partials after an async readback and maps them to
+// sound — how much mass sits at the centre, how fast it moves in or out, and
+// its net swirl. Runs after simulation writes and reads bodies only.
 @compute @workgroup_size(256)
 fn reduce_core(
     @builtin(global_invocation_id) gid: vec3<u32>,
@@ -224,6 +226,7 @@ fn reduce_core(
     var m = 0.0;
     var f = 0.0;
     var a = 0.0;
+    var s = 0.0;
     if i < params.particle_count {
         let p = particles[i].pos_mass.xyz;
         let mass = particles[i].pos_mass.w;
@@ -231,13 +234,16 @@ fn reduce_core(
         let r = length(p);
         let w = exp(-(r * r) / (2.0 * CORE_R * CORE_R));
         let vr = dot(v, p) / max(r, 1e-3); // radial velocity, + outward
+        let lz = p.x * v.y - p.y * v.x;    // specific z-angular momentum (+ prograde)
         m = w * mass;
         f = w * mass * vr;
         a = w * mass * abs(vr);
+        s = w * mass * lz;
     }
     sh_mass[lidx] = m;
     sh_flux[lidx] = f;
     sh_act[lidx] = a;
+    sh_spin[lidx] = s;
     workgroupBarrier();
 
     // Tree reduction over the workgroup.
@@ -250,12 +256,13 @@ fn reduce_core(
             sh_mass[lidx] = sh_mass[lidx] + sh_mass[lidx + stride];
             sh_flux[lidx] = sh_flux[lidx] + sh_flux[lidx + stride];
             sh_act[lidx] = sh_act[lidx] + sh_act[lidx + stride];
+            sh_spin[lidx] = sh_spin[lidx] + sh_spin[lidx + stride];
         }
         workgroupBarrier();
         stride = stride / 2u;
     }
 
     if lidx == 0u {
-        reductions[wid.x] = vec4<f32>(sh_mass[0], sh_flux[0], sh_act[0], 0.0);
+        reductions[wid.x] = vec4<f32>(sh_mass[0], sh_flux[0], sh_act[0], sh_spin[0]);
     }
 }

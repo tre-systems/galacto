@@ -258,6 +258,7 @@ async function init() {
     setupAutoSound(mod);
     setupInfoButtons();
     setupAutopilot(mod);
+    setupAutoReplay(mod);
     setupIdleHide();
     // ?compose=SEED&dur=SECONDS auto-plays the deterministic cinematic
     // arrangement (drives camera + galaxy through the arc). The video-capture
@@ -326,10 +327,22 @@ async function init() {
 // unobstructed.
 function setupScenarioControl(mod, collapse) {
   const sel = document.getElementById("scenario-select");
+  const SCENARIO_ACTIONS = {
+    0: "spiral",
+    1: "merger",
+    2: "head_on",
+    3: "retrograde",
+    4: "minor",
+    5: "group",
+    6: "m51",
+    8: "retrograde_flyby",
+    9: "polar_flyby",
+    10: "twin_flyby",
+  };
   sel.addEventListener("change", () => {
-    mod.set_scenario(parseInt(sel.value, 10));
-    const names = ["spiral", "merger", "head_on", "retrograde", "minor", "group", "m51"];
-    countAction("scenario_" + names[sel.value]);
+    const id = parseInt(sel.value, 10);
+    mod.set_scenario(id);
+    if (SCENARIO_ACTIONS[id]) countAction("scenario_" + SCENARIO_ACTIONS[id]);
     collapse();
   });
   document.getElementById("controls-body").addEventListener("change", (event) => {
@@ -640,9 +653,11 @@ function setupControlPanel() {
 function setupInfoButtons() {
   const INFO = {
     "scenario-select":
-      "The initial setup. A lone spiral disk, or two-or-more galaxies on a collision course - the merger variants and an M51-style flyby. Switching it re-seeds the simulation.",
+      "The initial setup. A lone spiral disk, merger variants, or M51-style prograde, retrograde, polar, and twin tidal flybys. Switching it re-seeds the simulation.",
     "autopilot-toggle":
       "Lets the camera fly itself - a slow orbit and a gentle glide in and out, so the simulation plays like a movie with its soundtrack. The slider beside it sets how fast it drifts. Drag, pinch, or scroll the view and it switches off; turn it back on any time.",
+    "auto-replay-toggle":
+      "For unattended displays: smoothly fades out and re-seeds the current scenario before the disk heats and fades indefinitely, then fades back in.",
     "count-slider":
       "How many stars are simulated (16k–164k). Per-body mass scales as 1/N, so more bodies refine the same galaxy rather than adding mass. Gravity is all-pairs (O(N²)), so high counts cap speed to keep the browser responsive. Re-seeds.",
     "speed-slider":
@@ -900,6 +915,17 @@ function setupRestartButton(mod) {
   document
     .getElementById("restart-btn")
     .addEventListener("click", () => mod.restart());
+}
+
+// Auto-replay demo mode: smoothly fade and re-seed before the disk heats
+// indefinitely, ideal for unattended displays. Off by default.
+function setupAutoReplay(mod) {
+  const toggle = document.getElementById("auto-replay-toggle");
+  if (!toggle) return;
+  const apply = () =>
+    safeWasmCall("Auto-replay", () => mod.set_auto_replay(toggle.checked));
+  toggle.addEventListener("change", apply);
+  apply();
 }
 
 // Start the generative soundscape automatically. It's synthesized in the

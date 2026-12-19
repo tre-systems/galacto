@@ -172,6 +172,7 @@ impl Arrangement {
             core_mass: (0.05 + 0.9 * a).clamp(0.0, 1.0),
             core_flux: (-slope_n).clamp(-1.0, 1.0), // rising arc = inflow (collapse)
             core_activity: (0.65 * a).clamp(0.0, 1.0),
+            core_spin: (0.35 + 0.35 * a).clamp(-1.0, 1.0),
             gas: 0.3,
             bulge: 0.12,
             richness: (0.2 + 0.45 * a).clamp(0.0, 1.0),
