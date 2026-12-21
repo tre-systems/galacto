@@ -193,6 +193,32 @@ body {
   opacity: 1;
 }
 
+#corner-docs {
+  position: fixed;
+  top: calc(16px + env(safe-area-inset-top));
+  right: calc(16px + env(safe-area-inset-right));
+  z-index: 150;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+
+#corner-docs a {
+  color: #dbe4ff;
+  text-decoration: none;
+  opacity: 0.55;
+  padding: 4px 2px;
+  transition: opacity 0.2s ease;
+}
+
+#corner-docs a:hover,
+#corner-docs a:focus-visible {
+  opacity: 1;
+  text-decoration: underline;
+}
+
 #controls-toggle:active {
   cursor: grabbing;
 }

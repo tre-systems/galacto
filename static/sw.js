@@ -20,6 +20,7 @@ const REQUIRED_PRECACHE_URLS = [
 ];
 
 const OPTIONAL_PRECACHE_URLS = [
+  '/favicon.ico',
   '/favicon.svg',
   '/site.webmanifest',
   '/manifest.json',

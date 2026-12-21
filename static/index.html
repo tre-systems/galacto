@@ -43,6 +43,7 @@
     <!-- PWA: installable, offline-capable app shell -->
     <link rel="manifest" href="site.webmanifest?v=__CACHE_BUST__" />
     <meta name="theme-color" content="#000000" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
     <meta name="application-name" content="Galacto" />
@@ -76,6 +77,12 @@
         <li><strong>Firefox:</strong> current releases support WebGPU on some platforms; older or unsupported builds may need <code>dom.webgpu.enabled</code> in <code>about:config</code>.</li>
         <li><strong>Safari:</strong> support depends on OS, hardware, and version - update to the latest.</li>
       </ul>
+      <p>
+        Explore the simulator documentation:
+        <a href="/physics">Physics</a> &middot;
+        <a href="/engineering">Engineering</a> &middot;
+        <a href="/audio">Sound</a>
+      </p>
       <div id="error-details"></div>
     </div>
 
@@ -96,6 +103,12 @@
 
     <!-- Main canvas -->
     <canvas id="gpu-canvas"></canvas>
+
+    <nav id="corner-docs" aria-label="Documentation">
+      <a href="/physics">Physics</a>
+      <a href="/engineering">Engineering</a>
+      <a href="/audio">Sound</a>
+    </nav>
 
     <!-- On-screen controls (the Buy Me a Coffee link sits at the bottom) -->
     <div id="controls" class="collapsed">

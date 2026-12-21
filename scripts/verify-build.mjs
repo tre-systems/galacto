@@ -17,6 +17,7 @@ const requiredFiles = [
 
   'audio.html',
   'engineering.html',
+  'favicon.ico',
   'favicon.svg',
   'galacto.js',
   'galacto_bg.wasm',
