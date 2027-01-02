@@ -43,3 +43,25 @@ test('unexpected device loss stops even an already scheduled frame', () => {
   assert.equal(queue.length, 0);
   assert.match(errors[0].message, /device lost/);
 });
+
+test('hidden document skips frame work while keeping the loop armed', () => {
+  let hidden = true;
+  const seen = [];
+  const queue = [];
+  const errors = [];
+  const loop = standaloneRenderLoop({
+    frame: (t) => seen.push(t),
+    request: (tick) => queue.push(tick),
+    halt: () => {},
+    report: (error) => errors.push(error),
+    isHidden: () => hidden,
+  });
+  loop.start();
+  queue.shift()(17);
+  assert.deepEqual(seen, []);
+  assert.equal(queue.length, 1);
+  hidden = false;
+  queue.shift()(34);
+  assert.deepEqual(seen, [34]);
+  assert.deepEqual(errors, []);
+});

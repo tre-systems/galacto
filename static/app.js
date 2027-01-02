@@ -20,6 +20,14 @@ function warmAppShellCache() {
     .catch(() => {});
 }
 
+function isIosDevice() {
+  const ua = navigator.userAgent || "";
+  return (
+    /\b(iPad|iPhone|iPod)\b/i.test(ua) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+  );
+}
+
 function countForSlider(slider) {
   return Math.max(
     PARTICLE_COUNT_STEP,
@@ -227,6 +235,7 @@ async function init() {
         mod.halt_rendering();
       },
       report: (error) => window.reportError(error),
+      isHidden: () => document.hidden,
     });
     window.addEventListener("galacto-render-ready", loop.start, { once: true });
     window.addEventListener("galacto-device-lost", loop.deviceLost, { once: true });
@@ -361,6 +370,15 @@ function setupScenarioControl(mod, collapse) {
 function setupParticleCountControl(mod) {
   const slider = document.getElementById("count-slider");
   const readout = document.getElementById("count-readout");
+  // iOS/iPadOS Metal enforces a strict per-command-buffer GPU watchdog (~2–5 s);
+  // keep the interactive slider within 2× default (32.8k bodies = 4× O(N²) work)
+  // so mobile visitors cannot drag into a guaranteed GPU hang.
+  if (isIosDevice()) {
+    slider.max = "20";
+    if (Number(slider.value) > 20) slider.value = "10";
+    slider.title =
+      "Body count (capped at 32.8k on iOS/iPadOS to stay within the mobile GPU watchdog)";
+  }
   const fmt = (n) => (n >= 1000 ? +(n / 1000).toFixed(1) + "k" : String(n));
   const show = () => {
     const count = countForSlider(slider);

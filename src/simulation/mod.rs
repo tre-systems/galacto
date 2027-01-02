@@ -168,9 +168,10 @@ impl Simulation {
 
     /// Record the core-statistics reduction for the audio: a compute pass that
     /// writes per-workgroup partials, then a copy into the mappable staging buffer.
-    /// Skipped (returns `false`) while a previous readback is still mapped.
+    /// Skipped (returns `false`) while a previous readback is still mapped or
+    /// cooling down after a failure.
     pub fn record_core_reduction(&self, encoder: &mut wgpu::CommandEncoder) -> bool {
-        if self.reduce_state.borrow().in_flight {
+        if !self.reduce_state.borrow_mut().should_record() {
             return false;
         }
         {
@@ -220,7 +221,7 @@ impl Simulation {
                     None
                 };
                 state.borrow_mut().complete(stats, || staging.unmap());
-                if res.is_err() {
+                if res.is_err() && !crate::is_render_halted() {
                     crate::utils::report_gpu_readback_failure(count, bytes);
                 }
             });

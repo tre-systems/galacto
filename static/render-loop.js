@@ -1,6 +1,12 @@
 // A thrown WebGPU call can unwind past WASM without releasing its AppState
 // borrow. Never re-enter that instance to attempt another frame.
-export function standaloneRenderLoop({ frame, request, halt, report }) {
+export function standaloneRenderLoop({
+  frame,
+  request,
+  halt,
+  report,
+  isHidden = () => false,
+}) {
   let running = false;
   let stopped = false;
   const fail = (error) => {
@@ -10,7 +16,9 @@ export function standaloneRenderLoop({ frame, request, halt, report }) {
   };
   const tick = (time) => {
     if (stopped) return;
-    try { frame(time); } catch (error) { fail(error); return; }
+    if (!isHidden()) {
+      try { frame(time); } catch (error) { fail(error); return; }
+    }
     if (!stopped) request(tick);
   };
   return {

@@ -81,6 +81,17 @@
             wasm_bridge_failure: "error_description",
           };
         }
+        const fromGpuCommandEncoder =
+          firstException?.type === "InvalidStateError" &&
+          typeof firstException.value === "string" &&
+          firstException.value.startsWith("GPUCommandEncoder.");
+        if (fromGpuCommandEncoder) {
+          event.fingerprint = ["galacto", "webgpu-command-encoder-invalid-state"];
+          event.tags = {
+            ...event.tags,
+            gpu_failure: "command_encoder",
+          };
+        }
         return event;
       };
       const configuredTracesSampleRate = Number(config.tracesSampleRate);

@@ -42,9 +42,19 @@ thread_local! {
     static RENDER_HALTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-fn app_state_handle() -> Option<Rc<RefCell<AppState>>> {
+pub(crate) fn is_render_halted() -> bool {
     #[cfg(not(feature = "performance-host"))]
-    if RENDER_HALTED.get() {
+    {
+        RENDER_HALTED.get()
+    }
+    #[cfg(feature = "performance-host")]
+    {
+        false
+    }
+}
+
+fn app_state_handle() -> Option<Rc<RefCell<AppState>>> {
+    if is_render_halted() {
         return None;
     }
     APP_STATE.with(|cell| cell.borrow().clone())
@@ -374,6 +384,21 @@ async fn run() -> Result<(), JsValue> {
                 }
             }
         });
+    app_state
+        .graphics
+        .device
+        .on_uncaptured_error(std::sync::Arc::new(|err| {
+            let fatal = matches!(err, wgpu::Error::OutOfMemory { .. });
+            console_log!("WebGPU uncaptured error: {err}");
+            if fatal {
+                if let (Some(window), Ok(event)) = (
+                    web_sys::window(),
+                    web_sys::Event::new("galacto-device-lost"),
+                ) {
+                    let _ = window.dispatch_event(&event);
+                }
+            }
+        }));
     let app_state_rc = Rc::new(RefCell::new(app_state));
     app_state_rc
         .borrow_mut()

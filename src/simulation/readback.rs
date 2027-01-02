@@ -5,10 +5,28 @@ use super::types::CoreStats;
 /// Async-readback bookkeeping. `in_flight` is true while the staging buffer is
 /// mapped, so we never copy into it or re-map until the previous read completes —
 /// which naturally throttles readbacks to roughly the GPU round-trip rate.
+/// Consecutive map failures back off exponentially so a stressed or dying GPU
+/// is not hammered at 60 Hz.
 #[derive(Default)]
 pub(super) struct ReduceState {
     pub(super) in_flight: bool,
     pub(super) stats: CoreStats,
+    #[cfg(any(target_arch = "wasm32", test))]
+    consecutive_failures: u32,
+    cooldown_frames: u32,
+}
+
+impl ReduceState {
+    pub(super) fn should_record(&mut self) -> bool {
+        if self.in_flight {
+            return false;
+        }
+        if self.cooldown_frames > 0 {
+            self.cooldown_frames -= 1;
+            return false;
+        }
+        true
+    }
 }
 
 #[cfg(any(target_arch = "wasm32", test))]
@@ -27,6 +45,11 @@ impl ReduceState {
         unmap();
         if let Some(stats) = stats {
             self.stats = stats;
+            self.consecutive_failures = 0;
+            self.cooldown_frames = 0;
+        } else {
+            self.consecutive_failures = self.consecutive_failures.saturating_add(1);
+            self.cooldown_frames = 1u32 << self.consecutive_failures.min(6);
         }
         self.in_flight = false;
     }
@@ -112,5 +135,32 @@ mod tests {
         assert_eq!(stats.flux, 4.0);
         assert_eq!(stats.activity, 10.0);
         assert_eq!(stats.ang_mom, 2.5);
+    }
+
+    #[test]
+    fn rejected_readback_backs_off_and_resets_on_success() {
+        let mut state = ReduceState::default();
+        assert!(state.should_record());
+        assert!(state.begin());
+        assert!(!state.should_record());
+        state.complete(None, || {});
+
+        // First failure cools down for 2 frames before allowing a retry.
+        assert!(!state.should_record());
+        assert!(!state.should_record());
+        assert!(state.should_record());
+
+        // Second consecutive failure doubles cooldown to 4 frames.
+        assert!(state.begin());
+        state.complete(None, || {});
+        for _ in 0..4 {
+            assert!(!state.should_record());
+        }
+        assert!(state.should_record());
+
+        // A successful readback clears the backoff immediately.
+        assert!(state.begin());
+        state.complete(Some(CoreStats::default()), || {});
+        assert!(state.should_record());
     }
 }

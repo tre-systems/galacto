@@ -17,8 +17,10 @@ use crate::visual_pulse::{PostMod, VisualPulse};
 use crate::{arrangement, music};
 use wasm_bindgen::JsValue;
 
-/// Cap on simulation substeps run in a single default-count frame.
-const MAX_SUBSTEPS: u32 = 32;
+/// Cap on simulation substeps run in a single default-count frame. Matches
+/// `MAX_SPEED` at 60 fps so a slow frame cannot snowball into a multi-second
+/// GPU watchdog stall.
+const MAX_SUBSTEPS: u32 = 8;
 /// Maximum speed multiplier the UI may request.
 pub(crate) const MAX_SPEED: f32 = 8.0;
 
@@ -224,14 +226,32 @@ impl AppState {
         let frame = match self.graphics.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(frame)
             | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
-            wgpu::CurrentSurfaceTexture::Validation => {
-                return Err(JsValue::from_str("surface validation error"));
+            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
+                return Ok(());
             }
-            _ => {
+            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
                 self.graphics.reconfigure();
                 return Ok(());
             }
+            wgpu::CurrentSurfaceTexture::Validation => {
+                return Err(JsValue::from_str("surface validation error"));
+            }
         };
+
+        // Submit each all-pairs simulation step in its own command buffer so
+        // multi-step frames never pile into one monolithic GPU submission.
+        for _ in 0..self.steps_this_frame {
+            let mut step_encoder =
+                self.graphics
+                    .device
+                    .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                        label: Some("Simulation Step Encoder"),
+                    });
+            self.simulation.compute_pass(&mut step_encoder);
+            self.graphics
+                .queue
+                .submit(std::iter::once(step_encoder.finish()));
+        }
 
         let view = frame
             .texture
@@ -242,10 +262,6 @@ impl AppState {
                 .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                     label: Some("Render Encoder"),
                 });
-
-        for _ in 0..self.steps_this_frame {
-            self.simulation.compute_pass(&mut encoder);
-        }
 
         let did_reduce = if self
             .audio
@@ -402,5 +418,23 @@ impl AppState {
             (0.0, 0.0)
         };
         self.post_mod = self.visual_pulse.step(self.frame_dt, onset, pad_energy);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn substep_and_speed_caps_scale_with_body_count() {
+        assert_eq!(
+            substep_cap_for_count(simulation::NUM_PARTICLES),
+            MAX_SUBSTEPS
+        );
+        assert_eq!(max_speed_for_count(simulation::NUM_PARTICLES), MAX_SPEED);
+        assert_eq!(substep_cap_for_count(simulation::NUM_PARTICLES * 2), 2);
+        assert_eq!(max_speed_for_count(simulation::NUM_PARTICLES * 2), 2.0);
+        assert_eq!(substep_cap_for_count(simulation::MAX_PARTICLES), 1);
+        assert_eq!(max_speed_for_count(simulation::MAX_PARTICLES), 1.0);
     }
 }
